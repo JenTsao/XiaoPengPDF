@@ -35,16 +35,20 @@ public class PdfPageCacheTests
     }
 
     [Fact]
-    public void Cache_MissOnDifferentDimension()
+    public void Cache_MissOnDifferentDimensionOrRotation()
     {
         var cache = new PdfPageCache(maxCapacity: 5);
         var image = CreateDummyImage(200, 300);
 
         cache.Add(pageIndex: 0, width: 200, height: 300, rotation: 0, image);
 
-        bool found = cache.TryGet(pageIndex: 0, width: 400, height: 600, rotation: 0, out var retrieved);
-        Assert.False(found);
-        Assert.Null(retrieved);
+        bool foundDifferentSize = cache.TryGet(pageIndex: 0, width: 400, height: 600, rotation: 0, out var retrievedSize);
+        Assert.False(foundDifferentSize);
+        Assert.Null(retrievedSize);
+
+        bool foundDifferentRotation = cache.TryGet(pageIndex: 0, width: 200, height: 300, rotation: 90, out var retrievedRot);
+        Assert.False(foundDifferentRotation);
+        Assert.Null(retrievedRot);
     }
 
     [Fact]
@@ -92,14 +96,14 @@ public class LayoutModeSettingsTests
     {
         var original = new AppSettings
         {
-            DefaultScrollMode = "Continuous"
+            DefaultScrollMode = "Book"
         };
 
         var json = System.Text.Json.JsonSerializer.Serialize(original);
         var restored = System.Text.Json.JsonSerializer.Deserialize<AppSettings>(json);
 
         Assert.NotNull(restored);
-        Assert.Equal("Continuous", restored!.DefaultScrollMode);
+        Assert.Equal("Book", restored!.DefaultScrollMode);
     }
 
     [Fact]
@@ -109,5 +113,16 @@ public class LayoutModeSettingsTests
         Assert.True(Enum.IsDefined(typeof(PdfScrollMode), PdfScrollMode.Continuous));
         Assert.True(Enum.IsDefined(typeof(PdfScrollMode), PdfScrollMode.TwoPage));
         Assert.True(Enum.IsDefined(typeof(PdfScrollMode), PdfScrollMode.TwoPageContinuous));
+        Assert.True(Enum.IsDefined(typeof(PdfScrollMode), PdfScrollMode.Book));
+        Assert.True(Enum.IsDefined(typeof(PdfScrollMode), PdfScrollMode.HorizontalContinuous));
+    }
+
+    [Fact]
+    public void PdfPageColorMode_EnumValues_AreExpected()
+    {
+        Assert.True(Enum.IsDefined(typeof(PdfPageColorMode), PdfPageColorMode.Default));
+        Assert.True(Enum.IsDefined(typeof(PdfPageColorMode), PdfPageColorMode.Sepia));
+        Assert.True(Enum.IsDefined(typeof(PdfPageColorMode), PdfPageColorMode.Green));
+        Assert.True(Enum.IsDefined(typeof(PdfPageColorMode), PdfPageColorMode.Night));
     }
 }

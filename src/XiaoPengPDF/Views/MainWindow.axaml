@@ -102,16 +102,32 @@
                         <PathIcon Data="M17,3H7A2,2 0 0,0 5,5V21L12,18L19,21V5A2,2 0 0,0 17,3Z" Width="18" Height="18" Foreground="#64748B"/>
                     </Button>
                     <Border Width="1" Background="#E2E8F0" Margin="8,8"/>
-                    <Button Classes="IconButton" ToolTip.Tip="排版视图模式">
+                    <Button Classes="IconButton" ToolTip.Tip="排版与阅读模式">
                         <Button.Flyout>
                             <MenuFlyout Placement="BottomEdgeAlignedRight">
                                 <MenuItem Header="📄 单页视图 (Ctrl+Alt+1)" Command="{Binding SetSinglePageModeCommand}"/>
-                                <MenuItem Header="📑 连续滚动 (Ctrl+Alt+2)" Command="{Binding SetContinuousModeCommand}"/>
-                                <MenuItem Header="📖 双页并排 (Ctrl+Alt+3)" Command="{Binding SetTwoPageModeCommand}"/>
-                                <MenuItem Header="📚 双页连续 (Ctrl+Alt+4)" Command="{Binding SetTwoPageContinuousModeCommand}"/>
+                                <MenuItem Header="📑 纵向连续滚动 (Ctrl+Alt+2)" Command="{Binding SetContinuousModeCommand}"/>
+                                <MenuItem Header="📖 双页并排对开 (Ctrl+Alt+3)" Command="{Binding SetTwoPageModeCommand}"/>
+                                <MenuItem Header="📚 双页连续滚动 (Ctrl+Alt+4)" Command="{Binding SetTwoPageContinuousModeCommand}"/>
+                                <MenuItem Header="📗 书籍独立封面模式 (Ctrl+Alt+5)" Command="{Binding SetBookModeCommand}"/>
+                                <MenuItem Header="📑 横向连续滚动 (Ctrl+Alt+6)" Command="{Binding SetHorizontalContinuousModeCommand}"/>
                             </MenuFlyout>
                         </Button.Flyout>
                         <PathIcon Data="M3,5V19L11,19V5H3M13,5V19L21,19V5H13Z" Width="18" Height="18" Foreground="#64748B"/>
+                    </Button>
+                    <Button Classes="IconButton" ToolTip.Tip="护眼与纸张色调">
+                        <Button.Flyout>
+                            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                <MenuItem Header="⚪ 经典纯白" Command="{Binding SetColorDefaultCommand}"/>
+                                <MenuItem Header="📜 羊皮纸暖黄 (Sepia)" Command="{Binding SetColorSepiaCommand}"/>
+                                <MenuItem Header="🍃 豆沙绿护眼 (Eye-Care)" Command="{Binding SetColorGreenCommand}"/>
+                                <MenuItem Header="🌙 夜间暗黑反色 (Night)" Command="{Binding SetColorNightCommand}"/>
+                            </MenuFlyout>
+                        </Button.Flyout>
+                        <PathIcon Data="M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A3.5,3.5 0 0,0 15.5,18.5C15.5,17.67 15.16,16.92 14.62,16.38C14.08,15.84 13.75,15.09 13.75,14.25A2.25,2.25 0 0,1 16,12H18A4,4 0 0,0 22,8C22,4.69 17.5,2 12,2M6.5,11A1.5,1.5 0 0,1 5,9.5A1.5,1.5 0 0,1 6.5,8A1.5,1.5 0 0,1 8,9.5A1.5,1.5 0 0,1 6.5,11M9.5,8A1.5,1.5 0 0,1 8,6.5A1.5,1.5 0 0,1 9.5,5A1.5,1.5 0 0,1 11,6.5A1.5,1.5 0 0,1 9.5,8M14.5,8A1.5,1.5 0 0,1 13,6.5A1.5,1.5 0 0,1 14.5,5A1.5,1.5 0 0,1 16,6.5A1.5,1.5 0 0,1 14.5,8M17.5,11A1.5,1.5 0 0,1 16,9.5A1.5,1.5 0 0,1 17.5,8A1.5,1.5 0 0,1 19,9.5A1.5,1.5 0 0,1 17.5,11Z" Width="18" Height="18" Foreground="#64748B"/>
+                    </Button>
+                    <Button Classes="IconButton" Command="{Binding RotateClockwiseCommand}" ToolTip.Tip="顺时针旋转 (Ctrl+R)">
+                        <PathIcon Data="M12,4V1L8,5L12,9V6C15.31,6 18,8.69 18,12C18,13.04 17.73,14.03 17.26,14.88L18.73,16.35C19.53,15.11 20,13.62 20,12C20,7.58 16.42,4 12,4M12,18C8.69,18 6,15.31 6,12C6,10.96 6.27,9.97 6.74,9.12L5.27,7.65C4.47,8.89 4,10.38 4,12C4,16.42 7.58,20 12,20V23L16,19L12,15V18Z" Width="18" Height="18" Foreground="#64748B"/>
                     </Button>
                     <Button Classes="IconButton" Command="{Binding FitWidthCommand}" ToolTip.Tip="适应宽度 (Ctrl+1)">
                         <PathIcon Data="M4,4H20V20H4V4M6,8H18V16H6V8M6,6V18H18V6H6Z" Width="18" Height="18" Foreground="#64748B"/>

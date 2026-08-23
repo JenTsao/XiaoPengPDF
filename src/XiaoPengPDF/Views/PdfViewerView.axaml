@@ -7,7 +7,7 @@
              x:Class="XiaoPengPDF.Views.PdfViewerView"
              x:DataType="vm:PdfViewerViewModel">
 
-    <Grid Background="#525659" Name="RootGrid">
+    <Grid Background="{Binding ViewerBackground}" Name="RootGrid">
         <!-- 未加载文档时的占位提示 -->
         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding !IsDocumentLoaded}">
             <PathIcon Data="M14,2H6A2,2 0 0,0 4,4V20A2,2 0 0,0 6,22H18A2,2 0 0,0 20,20V8L14,2M18,20H6V4H13V9H18V20M8,15.01L9.41,16.42L11,14.84V19H13V14.84L14.59,16.43L16.01,15.01L12.01,11L8,15.01Z"
@@ -27,10 +27,10 @@
                       AllowAutoHide="True"
                       IsVisible="{Binding IsDocumentLoaded}">
 
-            <Panel HorizontalAlignment="Center" VerticalAlignment="Top" Margin="16">
+            <Panel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="16">
 
                 <!-- 1. 单页模式 -->
-                <Border Background="White" BoxShadow="0 4 20 0 #40000000" CornerRadius="4"
+                <Border Background="{Binding PageBackground}" BoxShadow="0 4 20 0 #40000000" CornerRadius="4"
                         IsVisible="{Binding IsSinglePageMode}"
                         HorizontalAlignment="Center" VerticalAlignment="Center">
                     <Image Source="{Binding CurrentPageImageSource}"
@@ -39,17 +39,17 @@
                            Stretch="Fill"/>
                 </Border>
 
-                <!-- 2. 双页并排模式 -->
+                <!-- 2. 双页并排模式与书籍模式 -->
                 <StackPanel Orientation="Horizontal" Spacing="16"
                             IsVisible="{Binding IsTwoPageMode}"
                             HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <Border Background="White" BoxShadow="0 4 20 0 #40000000" CornerRadius="4">
+                    <Border Background="{Binding PageBackground}" BoxShadow="0 4 20 0 #40000000" CornerRadius="4">
                         <Image Source="{Binding CurrentPageImageSource}"
                                Width="{Binding DisplayWidth}"
                                Height="{Binding DisplayHeight}"
                                Stretch="Fill"/>
                     </Border>
-                    <Border Background="White" BoxShadow="0 4 20 0 #40000000" CornerRadius="4"
+                    <Border Background="{Binding PageBackground}" BoxShadow="0 4 20 0 #40000000" CornerRadius="4"
                             IsVisible="{Binding HasSecondPage}">
                         <Image Source="{Binding SecondPageImageSource}"
                                Width="{Binding SecondDisplayWidth}"
@@ -58,7 +58,26 @@
                     </Border>
                 </StackPanel>
 
-                <!-- 3. 连续滚动模式 -->
+                <!-- 3. 书籍模式（带独立封面） -->
+                <StackPanel Orientation="Horizontal" Spacing="16"
+                            IsVisible="{Binding IsBookMode}"
+                            HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Border Background="{Binding PageBackground}" BoxShadow="0 4 20 0 #40000000" CornerRadius="4">
+                        <Image Source="{Binding CurrentPageImageSource}"
+                               Width="{Binding DisplayWidth}"
+                               Height="{Binding DisplayHeight}"
+                               Stretch="Fill"/>
+                    </Border>
+                    <Border Background="{Binding PageBackground}" BoxShadow="0 4 20 0 #40000000" CornerRadius="4"
+                            IsVisible="{Binding HasSecondPage}">
+                        <Image Source="{Binding SecondPageImageSource}"
+                               Width="{Binding SecondDisplayWidth}"
+                               Height="{Binding SecondDisplayHeight}"
+                               Stretch="Fill"/>
+                    </Border>
+                </StackPanel>
+
+                <!-- 4. 纵向连续滚动模式 -->
                 <ItemsControl ItemsSource="{Binding Pages}"
                               IsVisible="{Binding IsContinuousMode}"
                               HorizontalAlignment="Center">
@@ -69,7 +88,8 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate DataType="{x:Type vm:PdfPageItemViewModel}">
-                            <Border Background="White" BoxShadow="0 4 20 0 #40000000" CornerRadius="4"
+                            <Border Background="{Binding $parent[UserControl].((vm:PdfViewerViewModel)DataContext).PageBackground}"
+                                    BoxShadow="0 4 20 0 #40000000" CornerRadius="4"
                                     Width="{Binding DisplayWidth}"
                                     Height="{Binding DisplayHeight}"
                                     HorizontalAlignment="Center">
@@ -89,7 +109,39 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
 
-                <!-- 4. 双页连续滚动模式 -->
+                <!-- 5. 横向连续滚动模式 -->
+                <ItemsControl ItemsSource="{Binding Pages}"
+                              IsVisible="{Binding IsHorizontalContinuousMode}"
+                              VerticalAlignment="Center">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" Spacing="16"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:PdfPageItemViewModel}">
+                            <Border Background="{Binding $parent[UserControl].((vm:PdfViewerViewModel)DataContext).PageBackground}"
+                                    BoxShadow="0 4 20 0 #40000000" CornerRadius="4"
+                                    Width="{Binding DisplayWidth}"
+                                    Height="{Binding DisplayHeight}"
+                                    VerticalAlignment="Center">
+                                <Panel>
+                                    <TextBlock Text="{Binding PageNumber, StringFormat='第 {0} 页'}"
+                                               FontSize="14" Foreground="#94A3B8"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                                               IsVisible="{Binding !IsLoaded}"/>
+                                    <Image Source="{Binding PageImageSource}"
+                                           Width="{Binding DisplayWidth}"
+                                           Height="{Binding DisplayHeight}"
+                                           Stretch="Fill"
+                                           IsVisible="{Binding IsLoaded}"/>
+                                </Panel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <!-- 6. 双页纵向连续滚动模式 -->
                 <ItemsControl ItemsSource="{Binding Spreads}"
                               IsVisible="{Binding IsTwoPageContinuousMode}"
                               HorizontalAlignment="Center">
@@ -101,7 +153,8 @@
                     <ItemsControl.ItemTemplate>
                         <DataTemplate DataType="{x:Type vm:PdfSpreadItemViewModel}">
                             <StackPanel Orientation="Horizontal" Spacing="16" HorizontalAlignment="Center">
-                                <Border Background="White" BoxShadow="0 4 20 0 #40000000" CornerRadius="4"
+                                <Border Background="{Binding $parent[UserControl].((vm:PdfViewerViewModel)DataContext).PageBackground}"
+                                        BoxShadow="0 4 20 0 #40000000" CornerRadius="4"
                                         Width="{Binding LeftPage.DisplayWidth}"
                                         Height="{Binding LeftPage.DisplayHeight}">
                                     <Panel>
@@ -116,7 +169,8 @@
                                                IsVisible="{Binding LeftPage.IsLoaded}"/>
                                     </Panel>
                                 </Border>
-                                <Border Background="White" BoxShadow="0 4 20 0 #40000000" CornerRadius="4"
+                                <Border Background="{Binding $parent[UserControl].((vm:PdfViewerViewModel)DataContext).PageBackground}"
+                                        BoxShadow="0 4 20 0 #40000000" CornerRadius="4"
                                         Width="{Binding RightPage.DisplayWidth}"
                                         Height="{Binding RightPage.DisplayHeight}"
                                         IsVisible="{Binding RightPage, Converter={x:Static ObjectConverters.IsNotNull}}">

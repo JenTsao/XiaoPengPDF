@@ -86,10 +86,15 @@ public partial class MainWindowViewModel : ViewModelBase
     [ObservableProperty]
     private string _scrollModeDisplayName = "单页视图";
 
+    [ObservableProperty]
+    private PdfPageColorMode _currentColorMode = PdfPageColorMode.Default;
+
     public bool IsSinglePageActive => CurrentScrollMode == PdfScrollMode.SinglePage;
     public bool IsContinuousActive => CurrentScrollMode == PdfScrollMode.Continuous;
     public bool IsTwoPageActive => CurrentScrollMode == PdfScrollMode.TwoPage;
     public bool IsTwoPageContinuousActive => CurrentScrollMode == PdfScrollMode.TwoPageContinuous;
+    public bool IsBookActive => CurrentScrollMode == PdfScrollMode.Book;
+    public bool IsHorizontalContinuousActive => CurrentScrollMode == PdfScrollMode.HorizontalContinuous;
 
     public MainWindowViewModel()
     {
@@ -387,6 +392,36 @@ public partial class MainWindowViewModel : ViewModelBase
     [RelayCommand]
     private void SetTwoPageContinuousMode() => SetScrollMode(PdfScrollMode.TwoPageContinuous);
 
+    [RelayCommand]
+    private void SetBookMode() => SetScrollMode(PdfScrollMode.Book);
+
+    [RelayCommand]
+    private void SetHorizontalContinuousMode() => SetScrollMode(PdfScrollMode.HorizontalContinuous);
+
+    [RelayCommand]
+    private void RotateClockwise() => PdfViewerViewModel?.RotateClockwise();
+
+    [RelayCommand]
+    private void RotateCounterClockwise() => PdfViewerViewModel?.RotateCounterClockwise();
+
+    [RelayCommand]
+    private void SetColorDefault() => SetColorMode(PdfPageColorMode.Default);
+
+    [RelayCommand]
+    private void SetColorSepia() => SetColorMode(PdfPageColorMode.Sepia);
+
+    [RelayCommand]
+    private void SetColorGreen() => SetColorMode(PdfPageColorMode.Green);
+
+    [RelayCommand]
+    private void SetColorNight() => SetColorMode(PdfPageColorMode.Night);
+
+    public void SetColorMode(PdfPageColorMode mode)
+    {
+        CurrentColorMode = mode;
+        PdfViewerViewModel?.SetColorMode(mode);
+    }
+
     public void SetScrollMode(PdfScrollMode mode)
     {
         CurrentScrollMode = mode;
@@ -406,6 +441,8 @@ public partial class MainWindowViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsContinuousActive));
         OnPropertyChanged(nameof(IsTwoPageActive));
         OnPropertyChanged(nameof(IsTwoPageContinuousActive));
+        OnPropertyChanged(nameof(IsBookActive));
+        OnPropertyChanged(nameof(IsHorizontalContinuousActive));
     }
 
     private void UpdateZoomInfo()
@@ -416,9 +453,11 @@ public partial class MainWindowViewModel : ViewModelBase
 
     private static string GetScrollModeDisplayName(PdfScrollMode mode) => mode switch
     {
-        PdfScrollMode.Continuous => "连续滚动",
+        PdfScrollMode.Continuous => "纵向连续",
         PdfScrollMode.TwoPage => "双页并排",
         PdfScrollMode.TwoPageContinuous => "双页连续",
+        PdfScrollMode.Book => "书籍模式",
+        PdfScrollMode.HorizontalContinuous => "横向连续",
         _ => "单页视图"
     };
 

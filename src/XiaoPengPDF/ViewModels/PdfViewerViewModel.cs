@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -31,6 +32,8 @@ public partial class PdfViewerViewModel : ViewModelBase
     public bool IsContinuousMode => ScrollMode == PdfScrollMode.Continuous;
     public bool IsTwoPageMode => ScrollMode == PdfScrollMode.TwoPage;
     public bool IsTwoPageContinuousMode => ScrollMode == PdfScrollMode.TwoPageContinuous;
+    public bool IsBookMode => ScrollMode == PdfScrollMode.Book;
+    public bool IsHorizontalContinuousMode => ScrollMode == PdfScrollMode.HorizontalContinuous;
 
     partial void OnScrollModeChanged(PdfScrollMode value)
     {
@@ -38,7 +41,21 @@ public partial class PdfViewerViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsContinuousMode));
         OnPropertyChanged(nameof(IsTwoPageMode));
         OnPropertyChanged(nameof(IsTwoPageContinuousMode));
+        OnPropertyChanged(nameof(IsBookMode));
+        OnPropertyChanged(nameof(IsHorizontalContinuousMode));
     }
+
+    [ObservableProperty]
+    private int _rotation = 0;
+
+    [ObservableProperty]
+    private PdfPageColorMode _colorMode = PdfPageColorMode.Default;
+
+    [ObservableProperty]
+    private IBrush _pageBackground = Brushes.White;
+
+    [ObservableProperty]
+    private IBrush _viewerBackground = new SolidColorBrush(Color.Parse("#525659"));
 
     [ObservableProperty]
     private double _zoom = 1.0;
@@ -97,6 +114,53 @@ public partial class PdfViewerViewModel : ViewModelBase
     public PdfViewerViewModel(PdfDocumentService documentService)
     {
         _documentService = documentService;
+        UpdateColorThemeBrushes();
+    }
+
+    public void SetColorMode(PdfPageColorMode mode)
+    {
+        ColorMode = mode;
+        UpdateColorThemeBrushes();
+    }
+
+    private void UpdateColorThemeBrushes()
+    {
+        switch (ColorMode)
+        {
+            case PdfPageColorMode.Sepia:
+                PageBackground = new SolidColorBrush(Color.Parse("#FDF6E3"));
+                ViewerBackground = new SolidColorBrush(Color.Parse("#3C3836"));
+                break;
+            case PdfPageColorMode.Green:
+                PageBackground = new SolidColorBrush(Color.Parse("#EBF5EA"));
+                ViewerBackground = new SolidColorBrush(Color.Parse("#384838"));
+                break;
+            case PdfPageColorMode.Night:
+                PageBackground = new SolidColorBrush(Color.Parse("#282C34"));
+                ViewerBackground = new SolidColorBrush(Color.Parse("#1E2227"));
+                break;
+            case PdfPageColorMode.Default:
+            default:
+                PageBackground = Brushes.White;
+                ViewerBackground = new SolidColorBrush(Color.Parse("#525659"));
+                break;
+        }
+    }
+
+    public void RotateClockwise()
+    {
+        Rotation = (Rotation + 90) % 360;
+        _documentService.PageCache.Clear();
+        UpdateAllPageDisplaySizes();
+        RequestRender();
+    }
+
+    public void RotateCounterClockwise()
+    {
+        Rotation = (Rotation + 270) % 360;
+        _documentService.PageCache.Clear();
+        UpdateAllPageDisplaySizes();
+        RequestRender();
     }
 
     public void SetAvailableSize(double width, double height)
@@ -124,6 +188,7 @@ public partial class PdfViewerViewModel : ViewModelBase
         _fitMode = PdfFitMode.FitWidth;
         Zoom = 1.0;
         CurrentPage = 1;
+        Rotation = 0;
 
         InitializePagesAndSpreads(documentService.CurrentDocument);
         RequestRender();
@@ -147,19 +212,49 @@ public partial class PdfViewerViewModel : ViewModelBase
             Pages.Add(item);
         }
 
-        // 双页对开 Spreads 构造
-        for (int i = 0; i < Pages.Count; i += 2)
+        if (ScrollMode == PdfScrollMode.Book)
         {
-            var left = Pages[i];
-            PdfPageItemViewModel? right = (i + 1 < Pages.Count) ? Pages[i + 1] : null;
-
-            var spread = new PdfSpreadItemViewModel
+            // 书籍模式：第 1 页独立居中封面，后续成对 (2,3), (4,5)...
+            if (Pages.Count > 0)
             {
-                SpreadIndex = i / 2,
-                LeftPage = left,
-                RightPage = right
-            };
-            Spreads.Add(spread);
+                Spreads.Add(new PdfSpreadItemViewModel
+                {
+                    SpreadIndex = 0,
+                    LeftPage = Pages[0],
+                    RightPage = null
+                });
+            }
+
+            for (int i = 1; i < Pages.Count; i += 2)
+            {
+                var left = Pages[i];
+                PdfPageItemViewModel? right = (i + 1 < Pages.Count) ? Pages[i + 1] : null;
+
+                var spread = new PdfSpreadItemViewModel
+                {
+                    SpreadIndex = (i + 1) / 2,
+                    LeftPage = left,
+                    RightPage = right
+                };
+                Spreads.Add(spread);
+            }
+        }
+        else
+        {
+            // 标准双页对开 Spreads 构造: (1,2), (3,4)...
+            for (int i = 0; i < Pages.Count; i += 2)
+            {
+                var left = Pages[i];
+                PdfPageItemViewModel? right = (i + 1 < Pages.Count) ? Pages[i + 1] : null;
+
+                var spread = new PdfSpreadItemViewModel
+                {
+                    SpreadIndex = i / 2,
+                    LeftPage = left,
+                    RightPage = right
+                };
+                Spreads.Add(spread);
+            }
         }
 
         UpdateAllPageDisplaySizes();
@@ -169,20 +264,26 @@ public partial class PdfViewerViewModel : ViewModelBase
     {
         if (_documentService.CurrentDocument == null) return;
 
+        bool isRotated90or270 = (Rotation == 90 || Rotation == 270);
+
         double maxW = 1.0;
         double maxH = 1.0;
         foreach (var p in Pages)
         {
-            if (p.OriginalWidth > maxW) maxW = p.OriginalWidth;
-            if (p.OriginalHeight > maxH) maxH = p.OriginalHeight;
+            double effectiveW = isRotated90or270 ? p.OriginalHeight : p.OriginalWidth;
+            double effectiveH = isRotated90or270 ? p.OriginalWidth : p.OriginalHeight;
+            if (effectiveW > maxW) maxW = effectiveW;
+            if (effectiveH > maxH) maxH = effectiveH;
         }
 
         double scale = ComputeScale(maxW, maxH);
 
         foreach (var p in Pages)
         {
-            p.DisplayWidth = Math.Max(1, Math.Ceiling(p.OriginalWidth * scale));
-            p.DisplayHeight = Math.Max(1, Math.Ceiling(p.OriginalHeight * scale));
+            double effectiveW = isRotated90or270 ? p.OriginalHeight : p.OriginalWidth;
+            double effectiveH = isRotated90or270 ? p.OriginalWidth : p.OriginalHeight;
+            p.DisplayWidth = Math.Max(1, Math.Ceiling(effectiveW * scale));
+            p.DisplayHeight = Math.Max(1, Math.Ceiling(effectiveH * scale));
         }
 
         foreach (var s in Spreads)
@@ -211,6 +312,7 @@ public partial class PdfViewerViewModel : ViewModelBase
         Spreads.Clear();
 
         CurrentPage = 1;
+        Rotation = 0;
         DisplayWidth = 0;
         DisplayHeight = 0;
         SecondDisplayWidth = 0;
@@ -224,6 +326,11 @@ public partial class PdfViewerViewModel : ViewModelBase
         if (ScrollMode == mode) return;
 
         ScrollMode = mode;
+        if (_documentService.CurrentDocument != null)
+        {
+            InitializePagesAndSpreads(_documentService.CurrentDocument);
+        }
+
         if (_fitMode != PdfFitMode.Custom)
         {
             Zoom = ComputeScale();
@@ -231,7 +338,9 @@ public partial class PdfViewerViewModel : ViewModelBase
         UpdateAllPageDisplaySizes();
         RequestRender();
 
-        if (ScrollMode == PdfScrollMode.Continuous || ScrollMode == PdfScrollMode.TwoPageContinuous)
+        if (ScrollMode == PdfScrollMode.Continuous ||
+            ScrollMode == PdfScrollMode.TwoPageContinuous ||
+            ScrollMode == PdfScrollMode.HorizontalContinuous)
         {
             ScrollToPageRequested?.Invoke(this, CurrentPage);
         }
@@ -270,7 +379,9 @@ public partial class PdfViewerViewModel : ViewModelBase
         int clamped = Math.Clamp(pageNumber, 1, _documentService.CurrentDocument.PageCount);
         CurrentPage = clamped;
 
-        if (ScrollMode == PdfScrollMode.Continuous || ScrollMode == PdfScrollMode.TwoPageContinuous)
+        if (ScrollMode == PdfScrollMode.Continuous ||
+            ScrollMode == PdfScrollMode.TwoPageContinuous ||
+            ScrollMode == PdfScrollMode.HorizontalContinuous)
         {
             if (!_isSyncingScroll)
             {
@@ -283,9 +394,6 @@ public partial class PdfViewerViewModel : ViewModelBase
         }
     }
 
-    /// <summary>
-    /// 连续滚动过程中由视图报告当前位于视口中心或顶部的页码，避免反向触发滚动抖动。
-    /// </summary>
     public void ReportVisiblePageFromScroll(int pageNumber)
     {
         if (CurrentPage == pageNumber) return;
@@ -319,7 +427,7 @@ public partial class PdfViewerViewModel : ViewModelBase
             }
         }
 
-        // 卸载远离视口的页面内存（保留上下 6 页缓存）
+        // 卸载远离视口的页面内存
         int unloadThreshold = 6;
         for (int i = 0; i < Pages.Count; i++)
         {
@@ -342,6 +450,7 @@ public partial class PdfViewerViewModel : ViewModelBase
         var doc = _documentService.CurrentDocument;
         var renderer = _documentService.Renderer;
         var cache = _documentService.PageCache;
+        int rot = Rotation;
 
         for (int i = start; i <= end; i++)
         {
@@ -351,14 +460,14 @@ public partial class PdfViewerViewModel : ViewModelBase
             int w = (int)pageItem.DisplayWidth;
             int h = (int)pageItem.DisplayHeight;
 
-            if (!cache.TryGet(pageIndex, w, h, 0, out _))
+            if (!cache.TryGet(pageIndex, w, h, rot, out _))
             {
                 Task.Run(() =>
                 {
                     try
                     {
-                        var img = renderer.RenderPage(doc, pageIndex, w, h, 1.0);
-                        cache.Add(pageIndex, w, h, 0, img);
+                        var img = renderer.RenderPage(doc, pageIndex, w, h, 1.0, rot);
+                        cache.Add(pageIndex, w, h, rot, img);
                     }
                     catch
                     {
@@ -378,14 +487,15 @@ public partial class PdfViewerViewModel : ViewModelBase
         int pageIndex = item.PageIndex;
         int w = (int)Math.Max(1, item.DisplayWidth);
         int h = (int)Math.Max(1, item.DisplayHeight);
+        int rot = Rotation;
 
         RenderedPageImage? renderedImage;
-        if (!cache.TryGet(pageIndex, w, h, 0, out renderedImage))
+        if (!cache.TryGet(pageIndex, w, h, rot, out renderedImage))
         {
             try
             {
-                renderedImage = await Task.Run(() => renderer.RenderPage(doc, pageIndex, w, h, 1.0));
-                cache.Add(pageIndex, w, h, 0, renderedImage);
+                renderedImage = await Task.Run(() => renderer.RenderPage(doc, pageIndex, w, h, 1.0, rot));
+                cache.Add(pageIndex, w, h, rot, renderedImage);
             }
             catch (Exception ex)
             {
@@ -418,9 +528,10 @@ public partial class PdfViewerViewModel : ViewModelBase
         int token = ++_renderToken;
         UpdateAllPageDisplaySizes();
 
-        if (ScrollMode == PdfScrollMode.Continuous || ScrollMode == PdfScrollMode.TwoPageContinuous)
+        if (ScrollMode == PdfScrollMode.Continuous ||
+            ScrollMode == PdfScrollMode.TwoPageContinuous ||
+            ScrollMode == PdfScrollMode.HorizontalContinuous)
         {
-            // 连续滚动视图通过 UpdateContinuousVisibleRange 驱动渲染
             RenderCompleted?.Invoke(this, EventArgs.Empty);
             return;
         }
@@ -433,7 +544,7 @@ public partial class PdfViewerViewModel : ViewModelBase
         {
             _ = ApplySinglePageRenderAsync(doc, renderer, cache, token, pageIndex);
         }
-        else if (ScrollMode == PdfScrollMode.TwoPage)
+        else if (ScrollMode == PdfScrollMode.TwoPage || ScrollMode == PdfScrollMode.Book)
         {
             _ = ApplyTwoPageRenderAsync(doc, renderer, cache, token, pageIndex);
         }
@@ -443,12 +554,14 @@ public partial class PdfViewerViewModel : ViewModelBase
         IPdfDocument doc, IPdfRenderer renderer, PdfPageCache cache, int token, int pageIndex)
     {
         var page = doc.GetPage(pageIndex);
-        double pw = Math.Max(page.Width, 1);
-        double ph = Math.Max(page.Height, 1);
+        bool isRot = (Rotation == 90 || Rotation == 270);
+        double pw = isRot ? Math.Max(page.Height, 1) : Math.Max(page.Width, 1);
+        double ph = isRot ? Math.Max(page.Width, 1) : Math.Max(page.Height, 1);
         double scale = ComputeScale(pw, ph);
 
         int w = Math.Max(1, (int)Math.Ceiling(pw * scale));
         int h = Math.Max(1, (int)Math.Ceiling(ph * scale));
+        int rot = Rotation;
 
         PageWidth = pw;
         PageHeight = ph;
@@ -456,12 +569,12 @@ public partial class PdfViewerViewModel : ViewModelBase
         DisplayHeight = h;
 
         RenderedPageImage? renderedImage;
-        if (!cache.TryGet(pageIndex, w, h, 0, out renderedImage))
+        if (!cache.TryGet(pageIndex, w, h, rot, out renderedImage))
         {
             try
             {
-                renderedImage = await Task.Run(() => renderer.RenderPage(doc, pageIndex, w, h, 1.0));
-                cache.Add(pageIndex, w, h, 0, renderedImage);
+                renderedImage = await Task.Run(() => renderer.RenderPage(doc, pageIndex, w, h, 1.0, rot));
+                cache.Add(pageIndex, w, h, rot, renderedImage);
             }
             catch (Exception ex)
             {
@@ -492,21 +605,45 @@ public partial class PdfViewerViewModel : ViewModelBase
     private async Task ApplyTwoPageRenderAsync(
         IPdfDocument doc, IPdfRenderer renderer, PdfPageCache cache, int token, int pageIndex)
     {
-        // 保证页码为成对（例如 1-2, 3-4）
-        int leftIdx = (pageIndex % 2 == 0) ? pageIndex : pageIndex - 1;
-        int rightIdx = leftIdx + 1;
+        bool isRot = (Rotation == 90 || Rotation == 270);
+        int rot = Rotation;
+
+        int leftIdx;
+        int rightIdx;
+        bool hasRight;
+
+        if (ScrollMode == PdfScrollMode.Book && pageIndex == 0)
+        {
+            // 书籍模式第 1 页为独立封面居中
+            leftIdx = 0;
+            rightIdx = -1;
+            hasRight = false;
+        }
+        else if (ScrollMode == PdfScrollMode.Book)
+        {
+            // 书籍模式从第 2 页开始成对 (1-2, 3-4, 5-6 等 0-based 索引)
+            leftIdx = (pageIndex % 2 == 1) ? pageIndex : pageIndex - 1;
+            rightIdx = leftIdx + 1;
+            hasRight = rightIdx < doc.PageCount;
+        }
+        else
+        {
+            // 标准双页对开
+            leftIdx = (pageIndex % 2 == 0) ? pageIndex : pageIndex - 1;
+            rightIdx = leftIdx + 1;
+            hasRight = rightIdx < doc.PageCount;
+        }
 
         var leftPage = doc.GetPage(leftIdx);
-        double lpw = Math.Max(leftPage.Width, 1);
-        double lph = Math.Max(leftPage.Height, 1);
+        double lpw = isRot ? Math.Max(leftPage.Height, 1) : Math.Max(leftPage.Width, 1);
+        double lph = isRot ? Math.Max(leftPage.Width, 1) : Math.Max(leftPage.Height, 1);
 
         double rpw = 1, rph = 1;
-        bool hasRight = rightIdx < doc.PageCount;
         if (hasRight)
         {
             var rightPage = doc.GetPage(rightIdx);
-            rpw = Math.Max(rightPage.Width, 1);
-            rph = Math.Max(rightPage.Height, 1);
+            rpw = isRot ? Math.Max(rightPage.Height, 1) : Math.Max(rightPage.Width, 1);
+            rph = isRot ? Math.Max(rightPage.Width, 1) : Math.Max(rightPage.Height, 1);
         }
 
         double totalOriginalWidth = lpw + (hasRight ? rpw : 0);
@@ -528,12 +665,12 @@ public partial class PdfViewerViewModel : ViewModelBase
 
         // 渲染左页
         RenderedPageImage? leftImg;
-        if (!cache.TryGet(leftIdx, lw, lh, 0, out leftImg))
+        if (!cache.TryGet(leftIdx, lw, lh, rot, out leftImg))
         {
             try
             {
-                leftImg = await Task.Run(() => renderer.RenderPage(doc, leftIdx, lw, lh, 1.0));
-                cache.Add(leftIdx, lw, lh, 0, leftImg);
+                leftImg = await Task.Run(() => renderer.RenderPage(doc, leftIdx, lw, lh, 1.0, rot));
+                cache.Add(leftIdx, lw, lh, rot, leftImg);
             }
             catch (Exception ex)
             {
@@ -546,12 +683,12 @@ public partial class PdfViewerViewModel : ViewModelBase
         RenderedPageImage? rightImg = null;
         if (hasRight)
         {
-            if (!cache.TryGet(rightIdx, rw, rh, 0, out rightImg))
+            if (!cache.TryGet(rightIdx, rw, rh, rot, out rightImg))
             {
                 try
                 {
-                    rightImg = await Task.Run(() => renderer.RenderPage(doc, rightIdx, rw, rh, 1.0));
-                    cache.Add(rightIdx, rw, rh, 0, rightImg);
+                    rightImg = await Task.Run(() => renderer.RenderPage(doc, rightIdx, rw, rh, 1.0, rot));
+                    cache.Add(rightIdx, rw, rh, rot, rightImg);
                 }
                 catch (Exception ex)
                 {
@@ -588,8 +725,10 @@ public partial class PdfViewerViewModel : ViewModelBase
 
             RenderCompleted?.Invoke(this, EventArgs.Empty);
 
-            // 预加载下一组对开页
-            PreloadAdjacentPages(rightIdx + 1, rightIdx + 4);
+            if (hasRight)
+            {
+                PreloadAdjacentPages(rightIdx + 1, rightIdx + 4);
+            }
         }
         catch (Exception ex)
         {
@@ -626,8 +765,9 @@ public partial class PdfViewerViewModel : ViewModelBase
         if (Pages.Count > 0)
         {
             int idx = Math.Clamp(CurrentPage - 1, 0, Pages.Count - 1);
-            pw = Pages[idx].OriginalWidth;
-            ph = Pages[idx].OriginalHeight;
+            bool isRot = (Rotation == 90 || Rotation == 270);
+            pw = isRot ? Pages[idx].OriginalHeight : Pages[idx].OriginalWidth;
+            ph = isRot ? Pages[idx].OriginalWidth : Pages[idx].OriginalHeight;
         }
         return ComputeScale(pw, ph);
     }
@@ -639,7 +779,9 @@ public partial class PdfViewerViewModel : ViewModelBase
         double availW = Math.Max(_availableWidth - 32, 100);
         double availH = Math.Max(_availableHeight - 32, 100);
 
-        if (ScrollMode == PdfScrollMode.TwoPage || ScrollMode == PdfScrollMode.TwoPageContinuous)
+        if (ScrollMode == PdfScrollMode.TwoPage ||
+            ScrollMode == PdfScrollMode.TwoPageContinuous ||
+            ScrollMode == PdfScrollMode.Book)
         {
             return _fitMode switch
             {

@@ -27,6 +27,9 @@ public class PdfiumRenderer : IPdfRenderer
         int renderWidth = ClampDimension((long)Math.Ceiling(width * Math.Max(scale, 0.01)));
         int renderHeight = ClampDimension((long)Math.Ceiling(height * Math.Max(scale, 0.01)));
 
+        int pdfiumRot = (rotation == 1 || rotation == 2 || rotation == 3) ? rotation : ((rotation / 90) % 4);
+        if (pdfiumRot < 0) pdfiumRot = (pdfiumRot + 4) % 4;
+
         ValidatePageNumber(document, pageNumber);
 
         lock (PdfiumNativeLoader.NativeLock)
@@ -39,7 +42,7 @@ public class PdfiumRenderer : IPdfRenderer
             {
                 return new RenderedPageImage
                 {
-                    Pixels = RenderToBytes(page, renderWidth, renderHeight, rotation),
+                    Pixels = RenderToBytes(page, renderWidth, renderHeight, pdfiumRot),
                     Width = renderWidth,
                     Height = renderHeight
                 };

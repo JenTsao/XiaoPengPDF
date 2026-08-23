@@ -46,6 +46,22 @@ public partial class MainWindow : Window
                 vm.SetTwoPageContinuousModeCommand.Execute(null);
                 e.Handled = true;
                 break;
+            case (Key.D5 or Key.NumPad5) when ctrl && alt:
+                vm.SetBookModeCommand.Execute(null);
+                e.Handled = true;
+                break;
+            case (Key.D6 or Key.NumPad6) when ctrl && alt:
+                vm.SetHorizontalContinuousModeCommand.Execute(null);
+                e.Handled = true;
+                break;
+            case Key.R when ctrl && e.KeyModifiers.HasFlag(KeyModifiers.Shift):
+                vm.RotateCounterClockwiseCommand.Execute(null);
+                e.Handled = true;
+                break;
+            case Key.R when ctrl:
+                vm.RotateClockwiseCommand.Execute(null);
+                e.Handled = true;
+                break;
             case Key.O when ctrl:
                 vm.OpenCommand.Execute(null);
                 e.Handled = true;
