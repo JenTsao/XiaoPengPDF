@@ -25,6 +25,8 @@
                       HorizontalScrollBarVisibility="Auto"
                       VerticalScrollBarVisibility="Auto"
                       AllowAutoHide="True"
+                      RenderOptions.BitmapInterpolationMode="HighQuality"
+                      RenderOptions.EdgeMode="Antialias"
                       IsVisible="{Binding IsDocumentLoaded}">
 
             <Panel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="16">

@@ -116,7 +116,7 @@ public class PdfiumRenderer : IPdfRenderer
             // FPDFBitmap_Create 分配的缓冲区未初始化，必须先填充白色背景，否则页面底色为随机内存/黑色
             FPDFBitmap_FillRect(bitmap, 0, 0, width, height, unchecked((uint)0xFFFFFFFF));
 
-            FPDF_RenderPageBitmap(bitmap, page, 0, 0, width, height, rotation);
+            FPDF_RenderPageBitmap(bitmap, page, 0, 0, width, height, rotation, FPDF_ANNOT | FPDF_LCD_TEXT);
 
             IntPtr buffer = FPDFBitmap_GetBuffer(bitmap);
             if (buffer == IntPtr.Zero)
@@ -182,6 +182,9 @@ public class PdfiumRenderer : IPdfRenderer
     [DllImport(PdfiumDll, EntryPoint = "FPDFBitmap_FillRect", CallingConvention = CallingConvention.Cdecl)]
     private static extern void FPDFBitmap_FillRect(IntPtr bitmap, int left, int top, int width, int height, uint color);
 
+    private const int FPDF_ANNOT = 0x01;
+    private const int FPDF_LCD_TEXT = 0x02;
+
     [DllImport(PdfiumDll, EntryPoint = "FPDF_RenderPageBitmap", CallingConvention = CallingConvention.Cdecl)]
     private static extern void FPDF_RenderPageBitmap(
         IntPtr bitmap,
@@ -190,7 +193,8 @@ public class PdfiumRenderer : IPdfRenderer
         int start_y,
         int size_x,
         int size_y,
-        int rotation);
+        int rotation,
+        int flags);
 
     /// <summary>
     /// 原生签名返回 void*，绝不能声明为 byte[] 返回值（marshaler 会尝试 CoTaskMemFree 导致崩溃）。
