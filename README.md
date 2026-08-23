@@ -1,4 +1,5 @@
 <p align="center">
+  <a href="https://github.com/JenTsao/XiaoPengPDF/actions/workflows/ci.yml"><img src="https://github.com/JenTsao/XiaoPengPDF/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-0078D4?style=flat-square&logo=windows&logoColor=white" alt="Platform" />
   <img src="https://img.shields.io/badge/.NET-9.0-512BD4?style=flat-square&logo=dotnet&logoColor=white" alt=".NET" />
   <img src="https://img.shields.io/badge/Avalonia-11.2.0-1B1B1B?style=flat-square" alt="Avalonia" />
@@ -64,6 +65,8 @@ XiaoPengPDF/
 │   │   └── Logging/                  # 日志服务
 │   ├── XiaoPengPDF.Pdfium/           # Pdfium 渲染实现（P/Invoke 封装）
 │   └── XiaoPengPDF.Services/         # 业务服务层
+├── tests/
+│   └── XiaoPengPDF.Tests/            # xUnit 单元测试
 └── XiaoPengPDF.sln                    # 解决方案文件
 ```
 
@@ -100,6 +103,28 @@ dotnet publish -c Release -r linux-x64 --self-contained
 dotnet publish -c Release -r osx-x64 --self-contained
 ```
 
+### 运行测试
+
+```bash
+dotnet test
+```
+
+## CI / CD
+
+| 工作流 | 触发条件 | 内容 |
+|--------|----------|------|
+| **CI** | push / PR 到 `main` | 三系统（Ubuntu / Windows / macOS）Release 构建矩阵 + 单元测试 |
+| **Release** | 推送 `v*` 标签 | 四平台自包含发布（win-x64、linux-x64、osx-x64、osx-arm64）并自动创建 GitHub Release |
+
+发布示例：
+
+```bash
+git tag v1.0.1
+git push origin v1.0.1
+```
+
+依赖更新由 [Dependabot](https://docs.github.com/zh/code-security/dependabot) 每周自动提交 PR（NuGet 包与 GitHub Actions）。
+
 ## 快捷键
 
 | 快捷键 | 功能 |
@@ -108,8 +133,8 @@ dotnet publish -c Release -r osx-x64 --self-contained
 | `Ctrl+F` | 打开 / 关闭搜索 |
 | `Enter`（搜索框） | 执行搜索 |
 | `Esc` | 关闭搜索 / 退出全屏 |
-| `PageUp` / `←` / `↑` | 上一页 |
-| `PageDown` / `→` / `↓` | 下一页 |
+| `PageUp` / `←` | 上一页 |
+| `PageDown` / `→` | 下一页 |
 | `Home` / `End` | 第一页 / 最后一页 |
 | `+` / `-` | 放大 / 缩小 |
 | `Ctrl` + 滚轮 | 缩放 |
