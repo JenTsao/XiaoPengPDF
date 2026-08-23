@@ -191,12 +191,39 @@ public partial class MainWindowViewModel : ViewModelBase
         }
     }
 
-    public void OpenFile(string filePath)
+    public async void OpenFile(string filePath, string? password = null)
     {
         try
         {
             LoggingService.Info($"Opening file: {filePath}");
-            _documentService.LoadDocument(filePath);
+
+            try
+            {
+                _documentService.LoadDocument(filePath, password);
+            }
+            catch (XiaoPengPDF.Core.Exceptions.PdfPasswordException)
+            {
+                var pwdVm = new PasswordDialogViewModel(filePath);
+                var dialog = new Views.PasswordDialog { DataContext = pwdVm };
+                if (_window != null)
+                {
+                    await dialog.ShowDialog(_window);
+                }
+                else
+                {
+                    dialog.Show();
+                }
+
+                if (pwdVm.IsConfirmed && !string.IsNullOrEmpty(pwdVm.Password))
+                {
+                    OpenFile(filePath, pwdVm.Password);
+                }
+                else
+                {
+                    StatusText = "已取消打开加密文档";
+                }
+                return;
+            }
 
             var loadedDoc = _documentService.CurrentDocument!;
 
@@ -629,9 +656,9 @@ public partial class MainWindowViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private void Print()
+    private async Task PrintAsync()
     {
-        if (_documentService.CurrentDocument == null)
+        if (_documentService.CurrentDocument == null || string.IsNullOrEmpty(_currentDocument?.FilePath))
         {
             StatusText = "请先打开PDF文件";
             return;
@@ -639,42 +666,33 @@ public partial class MainWindowViewModel : ViewModelBase
 
         try
         {
-            StatusText = "正在准备打印...";
-            var printDialog = new Window
+            StatusText = "正在打开打印设置...";
+            var printVm = new PrintDialogViewModel(
+                _documentService.CurrentDocument,
+                _documentService.Renderer,
+                _currentDocument.FilePath,
+                CurrentPage);
+
+            var printDialog = new Views.PrintDialog
             {
-                Title = "打印",
-                Width = 400,
-                Height = 200,
-                WindowStartupLocation = WindowStartupLocation.CenterOwner
+                DataContext = printVm
             };
 
-            var stackPanel = new StackPanel { Margin = new Avalonia.Thickness(20), Spacing = 10 };
-            stackPanel.Children.Add(new TextBlock { Text = "打印功能开发中...", HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center });
-            stackPanel.Children.Add(new TextBlock { Text = $"文件名: {CurrentDocument?.FileName}", HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center });
-            stackPanel.Children.Add(new TextBlock { Text = $"页数: {TotalPages}", HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center });
-
-            var closeButton = new Button { Content = "关闭", HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center };
-            closeButton.Click += (s, e) => printDialog.Close();
-            stackPanel.Children.Add(closeButton);
-
-            printDialog.Content = stackPanel;
-
-            // Avalonia 的 Window.Owner setter 不可直接访问；用 ShowDialog 相对主窗口居中显示
             if (_window != null)
             {
-                _ = printDialog.ShowDialog(_window);
+                await printDialog.ShowDialog(_window);
             }
             else
             {
                 printDialog.Show();
             }
 
-            StatusText = "打印对话框已打开";
+            StatusText = "就绪";
         }
         catch (Exception ex)
         {
-            LoggingService.Error("Print failed", ex);
-            StatusText = $"打印失败: {ex.Message}";
+            LoggingService.Error("Print dialog failed", ex);
+            StatusText = $"打开打印失败: {ex.Message}";
         }
     }
 

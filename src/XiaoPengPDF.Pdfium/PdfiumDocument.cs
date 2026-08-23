@@ -27,7 +27,7 @@ public class PdfiumDocument : IPdfDocument, IDisposable
         PdfiumNativeLoader.Initialize();
     }
 
-    public PdfiumDocument(string filePath)
+    public PdfiumDocument(string filePath, string? password = null)
     {
         if (string.IsNullOrWhiteSpace(filePath))
             throw new ArgumentException("File path must not be empty", nameof(filePath));
@@ -37,18 +37,22 @@ public class PdfiumDocument : IPdfDocument, IDisposable
         lock (PdfiumNativeLoader.NativeLock)
         {
             // FPDF_LoadDocument 的 password 参数是 FPDF_BYTESTRING (UTF-8)，不是宽字符串
-            _document = FPDF_LoadDocument(FilePath, null);
+            _document = FPDF_LoadDocument(FilePath, password);
 
             if (_document == IntPtr.Zero)
             {
                 int errorCode = FPDF_GetLastError();
+                if (errorCode == 5)
+                {
+                    throw new XiaoPengPDF.Core.Exceptions.PdfPasswordException(FilePath, "文档受密码保护，请输入密码。");
+                }
+
                 string errorMsg = errorCode switch
                 {
                     1 => "Unknown error",
                     2 => "File not found or cannot be opened",
                     3 => "Permission denied",
                     4 => "File format error",
-                    5 => "Password required or invalid password",
                     _ => $"Error code: {errorCode}"
                 };
                 throw new InvalidOperationException($"Failed to load PDF document: {filePath}. {errorMsg}");

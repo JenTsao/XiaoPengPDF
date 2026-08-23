@@ -122,3 +122,14 @@ public class AppSettingsTests
         Assert.Equal(original.RecentFiles, restored.RecentFiles);
     }
 }
+
+public class PdfPasswordExceptionTests
+{
+    [Fact]
+    public void Exception_Properties_AreInitialized()
+    {
+        var ex = new XiaoPengPDF.Core.Exceptions.PdfPasswordException(@"C:\secret.pdf", "密码错误");
+        Assert.Equal(@"C:\secret.pdf", ex.FilePath);
+        Assert.Equal("密码错误", ex.Message);
+    }
+}

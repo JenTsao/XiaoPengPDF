@@ -1,0 +1,137 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="using:XiaoPengPDF.ViewModels"
+        mc:Ignorable="d" d:DesignWidth="760" d:DesignHeight="560"
+        x:Class="XiaoPengPDF.Views.PrintDialog"
+        x:DataType="vm:PrintDialogViewModel"
+        Title="打印"
+        Width="760"
+        Height="560"
+        MinWidth="760"
+        MinHeight="560"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner">
+
+    <Grid RowDefinitions="*,Auto" Margin="20">
+
+        <!-- 主内容区：左侧预览 + 右侧配置 -->
+        <Grid Grid.Row="0" ColumnDefinitions="340,*">
+
+            <!-- 左侧：打印预览区 -->
+            <Border Grid.Column="0" Background="#F1F5F9" CornerRadius="8" Padding="16" Margin="0,0,16,0">
+                <Grid RowDefinitions="Auto,*,Auto">
+                    <TextBlock Grid.Row="0" Text="{Binding PreviewPageNumber, StringFormat='打印预览 (第 {0} 页)'}"
+                               FontWeight="SemiBold" FontSize="14" Foreground="#334155" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+
+                    <Border Grid.Row="1" Background="White" BoxShadow="0 4 12 0 #20000000" CornerRadius="4"
+                            HorizontalAlignment="Center" VerticalAlignment="Center" Margin="8">
+                        <Image Source="{Binding PreviewImage}"
+                               MaxWidth="280" MaxHeight="360"
+                               Stretch="Uniform"
+                               RenderOptions.BitmapInterpolationMode="HighQuality"/>
+                    </Border>
+
+                    <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center" Spacing="12" Margin="0,10,0,0">
+                        <Button Content="◀ 上一页" Command="{Binding PreviousPreviewPageCommand}"
+                                IsEnabled="{Binding !IsPrinting}" Padding="10,4"/>
+                        <TextBlock Text="{Binding PreviewPageNumber, StringFormat='{0} / '}" VerticalAlignment="Center" Foreground="#64748B"/>
+                        <TextBlock Text="{Binding TotalPages}" VerticalAlignment="Center" Foreground="#64748B"/>
+                        <Button Content="下一页 ▶" Command="{Binding NextPreviewPageCommand}"
+                                IsEnabled="{Binding !IsPrinting}" Padding="10,4"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- 右侧：打印选项配置区 -->
+            <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                <StackPanel Spacing="16" Margin="4,0">
+
+                    <!-- 1. 打印机选择 -->
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="打印机" FontWeight="SemiBold" Foreground="#334155"/>
+                        <ComboBox ItemsSource="{Binding Printers}"
+                                  SelectedItem="{Binding SelectedPrinter}"
+                                  HorizontalAlignment="Stretch"
+                                  IsEnabled="{Binding !IsPrinting}">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding DisplayName}"/>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                    </StackPanel>
+
+                    <!-- 2. 打印份数 -->
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="份数" FontWeight="SemiBold" Foreground="#334155"/>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Content="-" Command="{Binding DecreaseCopiesCommand}"
+                                    Width="32" Height="32" HorizontalContentAlignment="Center"
+                                    IsEnabled="{Binding !IsPrinting}"/>
+                            <TextBox Text="{Binding Copies}" Width="60" TextAlignment="Center"
+                                     VerticalContentAlignment="Center" IsEnabled="{Binding !IsPrinting}"/>
+                            <Button Content="+" Command="{Binding IncreaseCopiesCommand}"
+                                    Width="32" Height="32" HorizontalContentAlignment="Center"
+                                    IsEnabled="{Binding !IsPrinting}"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- 3. 页面范围 -->
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="页面范围" FontWeight="SemiBold" Foreground="#334155"/>
+                        <RadioButton Content="{Binding TotalPages, StringFormat='全部页面 ({0} 页)'}"
+                                     IsChecked="{Binding IsAllPagesChecked}"
+                                     IsEnabled="{Binding !IsPrinting}"/>
+                        <RadioButton Content="{Binding CurrentPageNumber, StringFormat='仅当前页 (第 {0} 页)'}"
+                                     IsChecked="{Binding IsCurrentPageChecked}"
+                                     IsEnabled="{Binding !IsPrinting}"/>
+                        <RadioButton Content="自定义页码范围:"
+                                     IsChecked="{Binding IsCustomRangeChecked}"
+                                     IsEnabled="{Binding !IsPrinting}"/>
+                        <TextBox Text="{Binding CustomPageRange}"
+                                 Watermark="例如: 1-5, 8, 11-13"
+                                 IsEnabled="{Binding IsCustomRangeChecked}"
+                                 Margin="24,2,0,0"/>
+                    </StackPanel>
+
+                    <!-- 4. 方向设置 -->
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="纸张方向" FontWeight="SemiBold" Foreground="#334155"/>
+                        <StackPanel Orientation="Horizontal" Spacing="16">
+                            <RadioButton Content="自动匹配" IsChecked="{Binding IsOrientationAutoChecked}" IsEnabled="{Binding !IsPrinting}"/>
+                            <RadioButton Content="纵向" IsChecked="{Binding IsOrientationPortraitChecked}" IsEnabled="{Binding !IsPrinting}"/>
+                            <RadioButton Content="横向" IsChecked="{Binding IsOrientationLandscapeChecked}" IsEnabled="{Binding !IsPrinting}"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- 5. 打印摘要 -->
+                    <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="10">
+                        <TextBlock Text="{Binding SummaryText}" Foreground="#3B82F6" FontWeight="SemiBold" FontSize="13"/>
+                    </Border>
+
+                </StackPanel>
+            </ScrollViewer>
+
+        </Grid>
+
+        <!-- 底部操作与进度条栏 -->
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="0,16,0,0">
+            <!-- 状态信息与进度条 -->
+            <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="4" Margin="0,0,16,0">
+                <TextBlock Text="{Binding StatusMessage}" Foreground="#64748B" FontSize="12"/>
+                <ProgressBar Value="{Binding ProgressPercentage}" Maximum="100" Height="4"
+                             IsVisible="{Binding IsPrinting}" HorizontalAlignment="Stretch"/>
+            </StackPanel>
+
+            <!-- 操作按钮 -->
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12">
+                <Button Content="取消" Command="{Binding CancelCommand}" MinWidth="80" Padding="14,8"/>
+                <Button Classes="PrimaryButton" Content="开始打印" Command="{Binding StartPrintCommand}"
+                        MinWidth="90" Padding="16,8" IsEnabled="{Binding !IsPrinting}"/>
+            </StackPanel>
+        </Grid>
+
+    </Grid>
+</Window>

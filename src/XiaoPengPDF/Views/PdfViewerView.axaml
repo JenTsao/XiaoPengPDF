@@ -8,6 +8,17 @@
              x:DataType="vm:PdfViewerViewModel">
 
     <Grid Background="{Binding ViewerBackground}" Name="RootGrid">
+        <Grid.ContextMenu>
+            <ContextMenu>
+                <MenuItem Header="📄 复制当前页文本 (Ctrl+C)" Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).CopyCurrentPageTextCommand}"/>
+                <Separator/>
+                <MenuItem Header="🖨️ 打印文档 (Ctrl+P)" Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).PrintCommand}"/>
+                <MenuItem Header="🔍 搜索内容 (Ctrl+F)" Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).ToggleSearchCommand}"/>
+                <Separator/>
+                <MenuItem Header="🔄 顺时针旋转 (Ctrl+R)" Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).RotateClockwiseCommand}"/>
+                <MenuItem Header="⛶ 全屏切换 (F11)" Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).FullScreenCommand}"/>
+            </ContextMenu>
+        </Grid.ContextMenu>
         <!-- 未加载文档时的占位提示 -->
         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding !IsDocumentLoaded}">
             <PathIcon Data="M14,2H6A2,2 0 0,0 4,4V20A2,2 0 0,0 6,22H18A2,2 0 0,0 20,20V8L14,2M18,20H6V4H13V9H18V20M8,15.01L9.41,16.42L11,14.84V19H13V14.84L14.59,16.43L16.01,15.01L12.01,11L8,15.01Z"

@@ -66,6 +66,14 @@ public partial class MainWindow : Window
                 vm.OpenCommand.Execute(null);
                 e.Handled = true;
                 break;
+            case Key.P when ctrl:
+                vm.PrintCommand.Execute(null);
+                e.Handled = true;
+                break;
+            case Key.C when ctrl:
+                vm.CopyCurrentPageTextCommand.Execute(null);
+                e.Handled = true;
+                break;
             case Key.F when ctrl:
                 vm.ToggleSearchCommand.Execute(null);
                 e.Handled = true;

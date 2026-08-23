@@ -15,11 +15,11 @@ public class PdfDocumentService
     public IPdfDocument? CurrentDocument { get; private set; }
     public PdfPageCache PageCache => _pageCache;
 
-    public void LoadDocument(string filePath)
+    public void LoadDocument(string filePath, string? password = null)
     {
         CloseDocument();
 
-        var pdfiumDoc = new PdfiumDocument(filePath);
+        var pdfiumDoc = new PdfiumDocument(filePath, password);
         CurrentDocument = pdfiumDoc;
 
         _renderer = new PdfiumRenderer();
