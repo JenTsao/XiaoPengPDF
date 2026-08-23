@@ -27,6 +27,7 @@ public partial class OutlineItemViewModel : ViewModelBase
 public partial class PdfOutlineViewModel : ViewModelBase
 {
     private readonly PdfDocumentService _documentService;
+    private readonly System.Action<int>? _onNavigateToPage;
 
     [ObservableProperty]
     private ObservableCollection<OutlineItemViewModel> _outlineItems = new();
@@ -34,9 +35,14 @@ public partial class PdfOutlineViewModel : ViewModelBase
     [ObservableProperty]
     private bool _hasOutline = false;
 
-    public PdfOutlineViewModel(PdfDocumentService documentService)
+    /// <summary>TreeView.SelectedItem 双向绑定目标。</summary>
+    [ObservableProperty]
+    private OutlineItemViewModel? _selectedOutlineItem;
+
+    public PdfOutlineViewModel(PdfDocumentService documentService, System.Action<int>? onNavigateToPage = null)
     {
         _documentService = documentService;
+        _onNavigateToPage = onNavigateToPage;
     }
 
     public void LoadDocument(PdfDocumentService documentService)
@@ -44,6 +50,7 @@ public partial class PdfOutlineViewModel : ViewModelBase
         if (documentService.CurrentDocument == null) return;
 
         OutlineItems.Clear();
+        SelectedOutlineItem = null;
 
         try
         {
@@ -62,12 +69,28 @@ public partial class PdfOutlineViewModel : ViewModelBase
         }
     }
 
+    public void Reset()
+    {
+        OutlineItems.Clear();
+        SelectedOutlineItem = null;
+        HasOutline = false;
+    }
+
+    partial void OnSelectedOutlineItemChanged(OutlineItemViewModel? value)
+    {
+        if (value is { } item && item.PageNumber >= 1)
+        {
+            _onNavigateToPage?.Invoke(item.PageNumber);
+        }
+    }
+
     private OutlineItemViewModel ConvertToOutlineItem(PdfOutline item)
     {
         var vm = new OutlineItemViewModel
         {
-            Title = item.Title,
-            PageNumber = item.PageNumber,
+            // pdfium 返回 0-based 页索引，统一转为 1-based 展示与跳转（原实现直接显示"第 0 页"）
+            Title = string.IsNullOrWhiteSpace(item.Title) ? "未命名" : item.Title,
+            PageNumber = item.PageNumber + 1,
             YPosition = item.YPosition
         };
 

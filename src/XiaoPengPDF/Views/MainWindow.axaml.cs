@@ -1,10 +1,8 @@
 using Avalonia.Controls;
 using Avalonia.Input;
-using Avalonia.Interactivity;
-using XiaoPengPDF.ViewModels;
+using Avalonia.Platform.Storage;
 using XiaoPengPDF.Infrastructure.Logging;
-using XiaoPengPDF.Infrastructure.Configuration;
-using XiaoPengPDF.Services;
+using XiaoPengPDF.ViewModels;
 
 namespace XiaoPengPDF.Views;
 
@@ -12,122 +10,163 @@ public partial class MainWindow : Window
 {
     public MainWindow()
     {
-        LoggingService.Info("MainWindow constructor starting...");
         InitializeComponent();
-        LoggingService.Info("MainWindow InitializeComponent done");
 
         AddHandler(DragDrop.DragEnterEvent, OnDragEnter);
+        AddHandler(DragDrop.DragOverEvent, OnDragOver);
         AddHandler(DragDrop.DragLeaveEvent, OnDragLeave);
         AddHandler(DragDrop.DropEvent, OnDrop);
 
         KeyDown += OnKeyDown;
-
-        Loaded += OnLoaded;
-        LoggingService.Info("MainWindow constructor completed");
-    }
-
-    private void OnLoaded(object? sender, RoutedEventArgs e)
-    {
-        if (DataContext is MainWindowViewModel)
-        {
-            _ = new RecentFilesService(AppSettings.Load());
-        }
     }
 
     private void OnKeyDown(object? sender, KeyEventArgs e)
     {
-        if (DataContext is MainWindowViewModel vm)
-        {
-            var ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
+        if (DataContext is not MainWindowViewModel vm)
+            return;
 
-            if (e.Key == Key.O && ctrl)
-            {
+        var ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
+
+        switch (e.Key)
+        {
+            case Key.O when ctrl:
                 vm.OpenCommand.Execute(null);
                 e.Handled = true;
-            }
-            else if (e.Key == Key.F && ctrl)
-            {
+                break;
+            case Key.F when ctrl:
                 vm.ToggleSearchCommand.Execute(null);
                 e.Handled = true;
-            }
-            else if (e.Key == Key.G && ctrl)
-            {
+                break;
+            case Key.G when ctrl:
                 vm.ShowGoToPageCommand.Execute(null);
                 e.Handled = true;
-            }
-            else if ((e.Key == Key.D0 && ctrl) || (e.Key == Key.NumPad0 && ctrl))
-            {
+                break;
+            case Key.D0 when ctrl:
+            case Key.NumPad0 when ctrl:
                 vm.FitPageCommand.Execute(null);
                 e.Handled = true;
-            }
-            else if ((e.Key == Key.D1 && ctrl) || (e.Key == Key.NumPad1 && ctrl))
-            {
+                break;
+            case Key.D1 when ctrl:
+            case Key.NumPad1 when ctrl:
                 vm.FitWidthCommand.Execute(null);
                 e.Handled = true;
-            }
-            else if (e.Key == Key.Escape)
-            {
-                vm.CloseSearchCommand.Execute(null);
+                break;
+            case Key.OemPlus:
+            case Key.Add:
+                vm.ZoomInCommand.Execute(null);
                 e.Handled = true;
-            }
-            else if (e.Key == Key.Left)
-            {
+                break;
+            case Key.OemMinus:
+            case Key.Subtract:
+                vm.ZoomOutCommand.Execute(null);
+                e.Handled = true;
+                break;
+            case Key.Escape:
+                if (WindowState == WindowState.FullScreen)
+                {
+                    WindowState = WindowState.Normal;
+                }
+                else
+                {
+                    vm.CloseSearchCommand.Execute(null);
+                }
+                e.Handled = true;
+                break;
+            case Key.PageUp:
+            case Key.Left:
                 vm.PreviousPageCommand.Execute(null);
                 e.Handled = true;
-            }
-            else if (e.Key == Key.Right)
-            {
+                break;
+            case Key.PageDown:
+            case Key.Right:
                 vm.NextPageCommand.Execute(null);
                 e.Handled = true;
-            }
-            else if (e.Key == Key.Home)
-            {
+                break;
+            case Key.Home:
                 vm.GoToFirstPageCommand.Execute(null);
                 e.Handled = true;
-            }
-            else if (e.Key == Key.End)
-            {
+                break;
+            case Key.End:
                 vm.GoToLastPageCommand.Execute(null);
                 e.Handled = true;
-            }
-            else if (e.Key == Key.F11)
-            {
+                break;
+            case Key.F11:
                 vm.FullScreenCommand.Execute(null);
                 e.Handled = true;
-            }
+                break;
         }
     }
 
+    private void PageNumberBox_OnKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && DataContext is MainWindowViewModel vm)
+        {
+            vm.CommitPageInputCommand.Execute(null);
+            if (sender is TextBox box)
+            {
+                box.SelectAll();
+            }
+            e.Handled = true;
+        }
+    }
+
+    private void SearchBox_OnKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && DataContext is MainWindowViewModel vm)
+        {
+            vm.SearchCommand.Execute(null);
+            e.Handled = true;
+        }
+    }
+
+    private static bool IsPdfFile(IStorageItem? file) =>
+        file?.Path.LocalPath is { } path &&
+        path.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase);
+
     private void OnDragEnter(object? sender, DragEventArgs e)
+    {
+        UpdateDragEffects(e);
+    }
+
+    /// <summary>必须处理 DragOver 才能在 Windows 上启用放置（原实现缺失导致拖放不可用）。</summary>
+    private void OnDragOver(object? sender, DragEventArgs e)
+    {
+        UpdateDragEffects(e);
+    }
+
+    private void UpdateDragEffects(DragEventArgs e)
     {
         if (e.Data.Contains(DataFormats.Files))
         {
-            e.DragEffects = DragDropEffects.Copy;
+            var files = e.Data.GetFiles();
+            e.DragEffects = files != null && files.Any(IsPdfFile)
+                ? DragDropEffects.Copy
+                : DragDropEffects.None;
         }
+        else
+        {
+            e.DragEffects = DragDropEffects.None;
+        }
+        e.Handled = true;
     }
 
     private void OnDragLeave(object? sender, DragEventArgs e)
     {
         e.DragEffects = DragDropEffects.None;
+        e.Handled = true;
     }
 
     private void OnDrop(object? sender, DragEventArgs e)
     {
-        if (e.Data.Contains(DataFormats.Files) && DataContext is MainWindowViewModel vm)
+        e.Handled = true;
+
+        if (DataContext is MainWindowViewModel vm && e.Data.Contains(DataFormats.Files))
         {
-            var files = e.Data.GetFiles();
-            if (files != null)
+            var pdfFile = e.Data.GetFiles()?.FirstOrDefault(IsPdfFile);
+            if (pdfFile != null)
             {
-                var fileList = files.ToList();
-                if (fileList.Count > 0)
-                {
-                    var path = fileList[0].Path.LocalPath;
-                    if (path.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
-                    {
-                        LoggingService.Info($"Opening dropped file: {path}");
-                        vm.OpenFile(path);
-                    }
-                }
+                LoggingService.Info($"Opening dropped file: {pdfFile.Path.LocalPath}");
+                vm.OpenFile(pdfFile.Path.LocalPath);
             }
         }
     }

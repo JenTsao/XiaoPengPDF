@@ -7,11 +7,11 @@
              x:Class="XiaoPengPDF.Views.PdfViewerView"
              x:DataType="vm:PdfViewerViewModel">
 
-    <Grid Background="#525659">
+    <Grid Background="#525659" Name="RootGrid">
         <ScrollViewer HorizontalScrollBarVisibility="Auto"
                       VerticalScrollBarVisibility="Auto"
                       AllowAutoHide="True">
-            <Panel HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Panel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="16">
                 <Border Background="White" BoxShadow="0 4 20 0 #40000000" CornerRadius="4">
                     <Panel>
                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding !IsDocumentLoaded}">
@@ -25,10 +25,11 @@
                                        Margin="0,16,0,0"/>
                         </StackPanel>
 
+                        <!-- 显示尺寸绑定渲染后的实际像素（Display*），原实现绑定未缩放的页面点数导致缩放无效 -->
                         <Image Source="{Binding CurrentPageImageSource}"
-                               Width="{Binding PageWidth}"
-                               Height="{Binding PageHeight}"
-                               Stretch="Uniform"
+                               Width="{Binding DisplayWidth}"
+                               Height="{Binding DisplayHeight}"
+                               Stretch="Fill"
                                IsVisible="{Binding IsDocumentLoaded}"/>
                     </Panel>
                 </Border>

@@ -64,11 +64,12 @@ public partial class App : Application
         }
     }
 
+    /// <summary>
+    /// 切换主题。持久化由调用方通过统一的 SettingsService 实例完成，
+    /// 避免"另起一个 AppSettings 实例保存后被旧实例覆盖"的竞态。
+    /// </summary>
     public static void ToggleTheme()
     {
         ApplyTheme(!IsDarkMode);
-        var settings = AppSettings.Load();
-        settings.Theme = IsDarkMode ? "Dark" : "Light";
-        settings.Save();
     }
 }

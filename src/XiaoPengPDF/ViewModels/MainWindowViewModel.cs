@@ -1,13 +1,8 @@
-using System.Collections.ObjectModel;
-using System.Windows.Input;
 using Avalonia.Controls;
 using Avalonia.Platform.Storage;
-using Avalonia.Interactivity;
-using Avalonia;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using XiaoPengPDF.Services;
-using XiaoPengPDF.Infrastructure.Configuration;
 using XiaoPengPDF.Infrastructure.Logging;
 using XiaoPengPDF.Core.Models;
 using XiaoPengPDF.Core.Enums;
@@ -23,6 +18,7 @@ public partial class MainWindowViewModel : ViewModelBase
     private Window? _window;
     private List<PdfSearchResult> _searchResults = new();
     private int _currentSearchIndex = -1;
+    private bool _isSearching;
 
     [ObservableProperty]
     private string _title = "小鹏PDF阅读器";
@@ -34,10 +30,10 @@ public partial class MainWindowViewModel : ViewModelBase
     private string _searchResultInfo = "";
 
     [ObservableProperty]
-    private string _zoomInfo = "100%";
+    private string _zoomInfo = "适应宽度";
 
     [ObservableProperty]
-    private string _zoomPercent = "100%";
+    private string _zoomPercent = "";
 
     [ObservableProperty]
     private bool _isSidebarVisible = true;
@@ -79,6 +75,9 @@ public partial class MainWindowViewModel : ViewModelBase
     private string _currentPageInput = "1";
 
     [ObservableProperty]
+    private bool _isDarkMode = false;
+
+    [ObservableProperty]
     private PdfDocument? _currentDocument;
 
     public MainWindowViewModel()
@@ -88,23 +87,39 @@ public partial class MainWindowViewModel : ViewModelBase
         _recentFilesService = new RecentFilesService(_settingsService.Settings);
         _bookmarkService = new BookmarkService();
 
+        IsDarkMode = App.IsDarkMode;
+
         PdfViewerViewModel = new PdfViewerViewModel(_documentService);
         ThumbnailListViewModel = new PdfThumbnailListViewModel(_documentService, GoToPage);
-        OutlineViewModel = new PdfOutlineViewModel(_documentService);
+        OutlineViewModel = new PdfOutlineViewModel(_documentService, GoToPage);
         BookmarkPanelViewModel = new BookmarkPanelViewModel(
             _bookmarkService,
             () => _documentService.CurrentDocument?.FilePath ?? "",
+            () => CurrentPage,
             GoToPage);
 
         PdfViewerContent = PdfViewerViewModel;
+        CurrentSidebarContent = ThumbnailListViewModel;
     }
 
-    partial void OnCurrentPageInputChanged(string value)
+    /// <summary>
+    /// 页码输入框回车提交（原实现绑定 OnCurrentPageInputChanged，每敲一个数字就跳一次页）。
+    /// </summary>
+    [RelayCommand]
+    private void CommitPageInput()
     {
-        if (TotalPages <= 0) return;
-        if (int.TryParse(value, out int page) && page >= 1 && page <= TotalPages)
+        if (TotalPages <= 0)
+            return;
+
+        if (int.TryParse(CurrentPageInput?.Trim(), out int page) && page >= 1 && page <= TotalPages)
         {
             GoToPage(page);
+        }
+        else
+        {
+            // 非法输入恢复为当前页
+            SyncPageInput(CurrentPage);
+            StatusText = $"请输入 1 到 {TotalPages} 之间的页码";
         }
     }
 
@@ -114,7 +129,7 @@ public partial class MainWindowViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private async Task Open()
+    private async Task OpenAsync()
     {
         if (_window == null) return;
 
@@ -141,25 +156,38 @@ public partial class MainWindowViewModel : ViewModelBase
             LoggingService.Info($"Opening file: {filePath}");
             _documentService.LoadDocument(filePath);
 
+            var loadedDoc = _documentService.CurrentDocument!;
+
             CurrentDocument = new PdfDocument
             {
                 FilePath = filePath,
                 FileName = System.IO.Path.GetFileName(filePath),
-                PageCount = _documentService.CurrentDocument!.PageCount
+                PageCount = loadedDoc.PageCount,
+                FileSize = SafeFileSize(filePath),
+                LastOpened = DateTime.Now
             };
 
             TotalPages = CurrentDocument.PageCount;
             CurrentPage = 1;
-            CurrentPageInput = "1";
+            SyncPageInput(1);
             Title = $"小鹏PDF阅读器 - {CurrentDocument.FileName}";
 
             PdfViewerViewModel?.LoadDocument(_documentService);
             ThumbnailListViewModel?.LoadDocument(_documentService);
             OutlineViewModel?.LoadDocument(_documentService);
-            BookmarkPanelViewModel?.LoadBookmarks(filePath, CurrentPage);
+            _ = BookmarkPanelViewModel?.LoadBookmarksAsync(filePath);
+
+            // 与查看器的 FitWidth 初始状态保持一致
+            CurrentZoom = PdfViewerViewModel?.Zoom ?? 1.0;
+            ZoomInfo = "适应宽度";
+            ZoomPercent = $"{(int)(CurrentZoom * 100)}%";
+
+            _searchResults.Clear();
+            _currentSearchIndex = -1;
+            SearchResultInfo = "";
 
             _recentFilesService.AddRecentFile(filePath);
-            StatusText = $"已加载: {filePath}";
+            StatusText = $"已加载: {System.IO.Path.GetFileName(filePath)} ({TotalPages} 页)";
         }
         catch (Exception ex)
         {
@@ -168,14 +196,24 @@ public partial class MainWindowViewModel : ViewModelBase
         }
     }
 
+    private static long SafeFileSize(string filePath)
+    {
+        try
+        {
+            return new FileInfo(filePath).Length;
+        }
+        catch
+        {
+            return 0;
+        }
+    }
+
     [RelayCommand]
     private void NextPage()
     {
-        if (CurrentPage < TotalPages)
+        if (TotalPages > 0 && CurrentPage < TotalPages)
         {
-            CurrentPage++;
-            CurrentPageInput = CurrentPage.ToString();
-            PdfViewerViewModel?.GoToPage(CurrentPage);
+            GoToPage(CurrentPage + 1);
         }
     }
 
@@ -184,9 +222,7 @@ public partial class MainWindowViewModel : ViewModelBase
     {
         if (CurrentPage > 1)
         {
-            CurrentPage--;
-            CurrentPageInput = CurrentPage.ToString();
-            PdfViewerViewModel?.GoToPage(CurrentPage);
+            GoToPage(CurrentPage - 1);
         }
     }
 
@@ -195,36 +231,37 @@ public partial class MainWindowViewModel : ViewModelBase
         if (pageNumber >= 1 && pageNumber <= TotalPages)
         {
             CurrentPage = pageNumber;
+            SyncPageInput(pageNumber);
             PdfViewerViewModel?.GoToPage(CurrentPage);
+        }
+    }
+
+    private void SyncPageInput(int page)
+    {
+        string text = page.ToString();
+        if (CurrentPageInput != text)
+        {
+            CurrentPageInput = text;
         }
     }
 
     [RelayCommand]
     private void GoToFirstPage()
     {
-        if (TotalPages > 0)
-        {
-            CurrentPage = 1;
-            CurrentPageInput = "1";
-            PdfViewerViewModel?.GoToPage(CurrentPage);
-        }
+        if (TotalPages > 0) GoToPage(1);
     }
 
     [RelayCommand]
     private void GoToLastPage()
     {
-        if (TotalPages > 0)
-        {
-            CurrentPage = TotalPages;
-            CurrentPageInput = TotalPages.ToString();
-            PdfViewerViewModel?.GoToPage(CurrentPage);
-        }
+        if (TotalPages > 0) GoToPage(TotalPages);
     }
 
     [RelayCommand]
     private void ShowGoToPage()
     {
         IsSearchPanelVisible = false;
+        SyncPageInput(CurrentPage);
     }
 
     [RelayCommand]
@@ -234,11 +271,20 @@ public partial class MainWindowViewModel : ViewModelBase
         CurrentDocument = null;
         TotalPages = 0;
         CurrentPage = 1;
-        CurrentPageInput = "1";
+        SyncPageInput(1);
         Title = "小鹏PDF阅读器";
         StatusText = "就绪";
         _searchResults.Clear();
         _currentSearchIndex = -1;
+
+        // 清理各面板，避免显示上一个文档的残留内容
+        PdfViewerViewModel?.Reset();
+        ThumbnailListViewModel?.Reset();
+        OutlineViewModel?.Reset();
+        BookmarkPanelViewModel?.Reset();
+
+        ZoomInfo = "适应宽度";
+        ZoomPercent = "";
     }
 
     [RelayCommand]
@@ -248,44 +294,42 @@ public partial class MainWindowViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private void ZoomIn()
-    {
-        if (CurrentZoom < 5.0)
-        {
-            CurrentZoom += 0.1;
-            UpdateZoom();
-        }
-    }
+    private void ZoomIn() => ApplyZoomStep(+1);
 
     [RelayCommand]
-    private void ZoomOut()
-    {
-        if (CurrentZoom > 0.1)
-        {
-            CurrentZoom -= 0.1;
-            UpdateZoom();
-        }
-    }
+    private void ZoomOut() => ApplyZoomStep(-1);
 
-    private void UpdateZoom()
+    private void ApplyZoomStep(int steps)
     {
-        ZoomInfo = $"{(int)(CurrentZoom * 100)}%";
-        ZoomPercent = ZoomInfo;
+        if (TotalPages <= 0) return;
+
+        // 以 10% 整数步进，避免二进制浮点累加漂移（0.1+0.2 != 0.3）
+        int percent = Math.Clamp((int)Math.Round(CurrentZoom * 100 / 10.0) * 10 + steps * 10, 10, 500);
+
+        CurrentZoom = percent / 100.0;
+        ZoomPercent = $"{percent}%";
+        ZoomInfo = $"{percent}%";
         PdfViewerViewModel?.SetZoom(CurrentZoom);
     }
+
+    public void ZoomByWheel(int steps) => ApplyZoomStep(steps);
 
     [RelayCommand]
     private void FitWidth()
     {
         PdfViewerViewModel?.SetFitMode(PdfFitMode.FitWidth);
+        CurrentZoom = PdfViewerViewModel?.Zoom ?? CurrentZoom;
         ZoomInfo = "适应宽度";
+        ZoomPercent = $"{(int)Math.Round(CurrentZoom * 100)}%";
     }
 
     [RelayCommand]
     private void FitPage()
     {
         PdfViewerViewModel?.SetFitMode(PdfFitMode.FitPage);
+        CurrentZoom = PdfViewerViewModel?.Zoom ?? CurrentZoom;
         ZoomInfo = "适应页面";
+        ZoomPercent = $"{(int)Math.Round(CurrentZoom * 100)}%";
     }
 
     [RelayCommand]
@@ -305,10 +349,7 @@ public partial class MainWindowViewModel : ViewModelBase
         IsSearchPanelVisible = !IsSearchPanelVisible;
         if (!IsSearchPanelVisible)
         {
-            SearchText = "";
-            _searchResults.Clear();
-            _currentSearchIndex = -1;
-            SearchResultInfo = "";
+            ClearSearchState();
         }
     }
 
@@ -316,14 +357,20 @@ public partial class MainWindowViewModel : ViewModelBase
     private void CloseSearch()
     {
         IsSearchPanelVisible = false;
+        ClearSearchState();
+    }
+
+    private void ClearSearchState()
+    {
         SearchText = "";
         _searchResults.Clear();
         _currentSearchIndex = -1;
         SearchResultInfo = "";
     }
 
+    /// <summary>异步执行全文搜索，避免大文档阻塞 UI 线程。</summary>
     [RelayCommand]
-    private void Search()
+    private async Task SearchAsync()
     {
         if (string.IsNullOrWhiteSpace(SearchText) || _documentService.CurrentDocument == null)
         {
@@ -331,18 +378,28 @@ public partial class MainWindowViewModel : ViewModelBase
             return;
         }
 
+        if (_isSearching)
+            return; // 防止并发搜索
+
+        _isSearching = true;
         try
         {
             StatusText = $"正在搜索: {SearchText}";
-            _searchResults = _documentService.SearchService.Search(_documentService.CurrentDocument, SearchText);
-            _currentSearchIndex = _searchResults.Count > 0 ? 0 : -1;
+            var query = SearchText;
+            var document = _documentService.CurrentDocument;
 
-            if (_searchResults.Count > 0)
+            var results = await Task.Run(() => _documentService.SearchService.Search(document, query));
+
+            // 搜索期间可能已切换文档
+            if (!ReferenceEquals(_documentService.CurrentDocument, document))
+                return;
+
+            _searchResults = results;
+            _currentSearchIndex = results.Count > 0 ? 0 : -1;
+
+            if (results.Count > 0)
             {
-                var firstResult = _searchResults[0];
-                GoToPage(firstResult.PageNumber + 1);
-                SearchResultInfo = $"找到 {_searchResults.Count} 个结果 (1/{_searchResults.Count})";
-                StatusText = $"找到 {firstResult.PageNumber + 1} 页";
+                NavigateToSearchResult();
             }
             else
             {
@@ -355,6 +412,10 @@ public partial class MainWindowViewModel : ViewModelBase
             LoggingService.Error($"Search failed: {SearchText}", ex);
             SearchResultInfo = "搜索失败";
             StatusText = $"搜索失败: {ex.Message}";
+        }
+        finally
+        {
+            _isSearching = false;
         }
     }
 
@@ -389,7 +450,7 @@ public partial class MainWindowViewModel : ViewModelBase
         var result = _searchResults[_currentSearchIndex];
         GoToPage(result.PageNumber + 1);
         SearchResultInfo = $"找到 {_searchResults.Count} 个结果 ({_currentSearchIndex + 1}/{_searchResults.Count})";
-        StatusText = $"跳转到第 {result.PageNumber + 1} 页";
+        StatusText = $"第 {result.PageNumber + 1} 页，共 {_searchResults.Count} 个结果";
     }
 
     [RelayCommand]
@@ -414,6 +475,12 @@ public partial class MainWindowViewModel : ViewModelBase
     }
 
     [RelayCommand]
+    private void ToggleSidebar()
+    {
+        IsSidebarVisible = !IsSidebarVisible;
+    }
+
+    [RelayCommand]
     private void About()
     {
         StatusText = "小鹏PDF阅读器 v1.0.0";
@@ -423,6 +490,12 @@ public partial class MainWindowViewModel : ViewModelBase
     private void ToggleTheme()
     {
         App.ToggleTheme();
+
+        // 通过统一的设置实例持久化，避免与最近文件保存互相覆盖
+        _settingsService.Settings.Theme = App.IsDarkMode ? "Dark" : "Light";
+        _settingsService.Save();
+
+        IsDarkMode = App.IsDarkMode;
         StatusText = App.IsDarkMode ? "已切换到暗色模式" : "已切换到浅色模式";
     }
 
@@ -456,7 +529,16 @@ public partial class MainWindowViewModel : ViewModelBase
             stackPanel.Children.Add(closeButton);
 
             printDialog.Content = stackPanel;
-            printDialog.Show();
+
+            // Avalonia 的 Window.Owner setter 不可直接访问；用 ShowDialog 相对主窗口居中显示
+            if (_window != null)
+            {
+                _ = printDialog.ShowDialog(_window);
+            }
+            else
+            {
+                printDialog.Show();
+            }
 
             StatusText = "打印对话框已打开";
         }
@@ -478,14 +560,18 @@ public partial class MainWindowViewModel : ViewModelBase
 
         try
         {
-            var text = _documentService.TextExtractor.ExtractText(_documentService.CurrentDocument, CurrentPage - 1);
+            var doc = _documentService.CurrentDocument;
+            int pageIndex = CurrentPage - 1;
+
+            string text = await Task.Run(() => _documentService.TextExtractor.ExtractText(doc, pageIndex));
+
             if (!string.IsNullOrEmpty(text))
             {
                 var topLevel = TopLevel.GetTopLevel(_window);
                 if (topLevel != null && topLevel.Clipboard != null)
                 {
                     await topLevel.Clipboard.SetTextAsync(text);
-                    StatusText = "已复制当前页文本到剪贴板";
+                    StatusText = $"已复制第 {CurrentPage} 页文本到剪贴板";
                 }
                 else
                 {

@@ -7,6 +7,21 @@
              x:Class="XiaoPengPDF.Views.PdfThumbnailListView"
              x:DataType="vm:PdfThumbnailListViewModel">
 
+    <UserControl.Styles>
+        <Style Selector="Border.ThumbnailCard">
+            <Setter Property="BorderBrush" Value="#E2E8F0"/>
+            <Setter Property="BorderThickness" Value="1"/>
+        </Style>
+        <Style Selector="Border.ThumbnailCard.selected">
+            <Setter Property="BorderBrush" Value="#3B82F6"/>
+            <Setter Property="BorderThickness" Value="2"/>
+            <Setter Property="Background" Value="#EFF6FF"/>
+        </Style>
+        <Style Selector="Border.ThumbnailCard:pointerover">
+            <Setter Property="Background" Value="#F1F5F9"/>
+        </Style>
+    </UserControl.Styles>
+
     <Grid Background="#F8FAFC">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -21,10 +36,14 @@
             <ItemsControl ItemsSource="{Binding Thumbnails}" Margin="8">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:PdfThumbnailViewModel">
-                        <Border Margin="4" Padding="6" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8">
+                        <!-- Tapped 转发给 VM：原实现没有任何点击处理，缩略图无法跳页 -->
+                        <Border Classes="ThumbnailCard"
+                                Classes.selected="{Binding IsSelected}"
+                                Margin="4" Padding="6" Background="#FFFFFF" CornerRadius="8"
+                                Cursor="Hand" Tapped="Thumbnail_OnTapped">
                             <StackPanel Spacing="6">
-                                <Border Background="#F8FAFC" Height="140" CornerRadius="4" Padding="8">
-                                    <Image Source="{Binding ThumbnailBitmap}" Stretch="Uniform" Width="110" Height="140"/>
+                                <Border Background="#F8FAFC" CornerRadius="4" Padding="4" Height="150">
+                                    <Image Source="{Binding ThumbnailBitmap}" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                 </Border>
                                 <TextBlock Text="{Binding PageNumber, StringFormat='第 {0} 页'}"
                                            HorizontalAlignment="Center"

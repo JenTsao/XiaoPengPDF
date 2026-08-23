@@ -14,6 +14,21 @@
         CanResize="True"
         WindowStartupLocation="CenterScreen">
 
+    <Window.DataTemplates>
+        <DataTemplate DataType="{x:Type vm:PdfViewerViewModel}">
+            <views:PdfViewerView/>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:PdfThumbnailListViewModel}">
+            <views:PdfThumbnailListView/>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:PdfOutlineViewModel}">
+            <views:PdfOutlineView/>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:BookmarkPanelViewModel}">
+            <views:BookmarkPanelView/>
+        </DataTemplate>
+    </Window.DataTemplates>
+
     <Design.DataContext>
         <vm:MainWindowViewModel/>
     </Design.DataContext>
@@ -47,9 +62,10 @@
                         </Button>
                         <Border Background="#F8FAFC" CornerRadius="6" Padding="8,4" Margin="4,0">
                             <StackPanel Orientation="Horizontal" Spacing="4">
-                                <TextBox Text="{Binding CurrentPageInput}" Watermark="页码" MinWidth="50"
+                                <TextBox x:Name="PageNumberBox" Text="{Binding CurrentPageInput}" Watermark="页码" MinWidth="50"
                                          HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
-                                         Background="Transparent" BorderThickness="0" Padding="4,0"/>
+                                         Background="Transparent" BorderThickness="0" Padding="4,0"
+                                         KeyDown="PageNumberBox_OnKeyDown"/>
                                 <TextBlock Text="/" VerticalAlignment="Center" Foreground="#94A3B8"/>
                                 <TextBlock Text="{Binding TotalPages}" VerticalAlignment="Center" Foreground="#64748B"/>
                             </StackPanel>
@@ -110,7 +126,7 @@
         </Border>
 
         <Grid Grid.Row="1" ColumnDefinitions="Auto,*">
-            <Border Grid.Column="0" Width="{Binding SidebarWidth}" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="0,0,1,0" IsVisible="{Binding IsSidebarVisible}">
+            <Border Grid.Column="0" Width="{StaticResource SidebarWidth}" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="0,0,1,0" IsVisible="{Binding IsSidebarVisible}">
                 <Grid RowDefinitions="Auto,*">
                     <Border Grid.Row="0" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="0,0,0,1">
                         <Grid ColumnDefinitions="*,*,*">
@@ -126,8 +142,8 @@
             <Grid Grid.Column="1" RowDefinitions="Auto,*">
                 <Border Grid.Row="0" IsVisible="{Binding IsSearchPanelVisible}" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="0,0,0,1" Padding="12,8">
                     <Grid ColumnDefinitions="*,Auto,Auto,Auto" Margin="0">
-                        <TextBox Grid.Column="0" Text="{Binding SearchText}" Watermark="输入搜索内容..." MinWidth="400"
-                                 Classes="ModernTextBox"/>
+                        <TextBox Grid.Column="0" x:Name="SearchBox" Text="{Binding SearchText}" Watermark="输入搜索内容..." MinWidth="400"
+                                 Classes="ModernTextBox" KeyDown="SearchBox_OnKeyDown"/>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" Margin="12,0,0,0">
                             <Button Classes="PrimaryButton" Content="查找" Command="{Binding SearchCommand}" Padding="16,6"/>
                         </StackPanel>

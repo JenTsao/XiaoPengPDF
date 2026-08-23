@@ -25,7 +25,9 @@
                    IsVisible="{Binding !HasOutline}"/>
 
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" IsVisible="{Binding HasOutline}" Padding="8">
-            <TreeView ItemsSource="{Binding OutlineItems}" Background="Transparent">
+            <TreeView ItemsSource="{Binding OutlineItems}"
+                      SelectedItem="{Binding SelectedOutlineItem}"
+                      Background="Transparent">
                 <TreeView.ItemTemplate>
                     <TreeDataTemplate x:DataType="vm:OutlineItemViewModel" ItemsSource="{Binding Children}">
                         <Border Padding="6,4" Background="Transparent" CornerRadius="4">

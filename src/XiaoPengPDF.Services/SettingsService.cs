@@ -40,7 +40,18 @@ public class SettingsService
 
     public void Save()
     {
-        var json = JsonSerializer.Serialize(Settings, new JsonSerializerOptions { WriteIndented = true });
-        File.WriteAllText(_settingsFilePath, json);
+        try
+        {
+            if (!Directory.Exists(Path.GetDirectoryName(_settingsFilePath)))
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(_settingsFilePath)!);
+            }
+            var json = JsonSerializer.Serialize(Settings, new JsonSerializerOptions { WriteIndented = true });
+            File.WriteAllText(_settingsFilePath, json);
+        }
+        catch (Exception)
+        {
+            // 设置写入失败不应导致应用崩溃（与 Load 的容错策略保持一致）
+        }
     }
 }

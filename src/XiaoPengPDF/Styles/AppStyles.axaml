@@ -103,7 +103,7 @@
         <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
 
-    <Style Selector="ToggleButton.SidebarToggle">
+    <Style Selector="Button.SidebarToggle">
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="BorderThickness" Value="0"/>
         <Setter Property="Padding" Value="12,8"/>
@@ -112,13 +112,12 @@
         <Setter Property="FontWeight" Value="Medium"/>
     </Style>
 
-    <Style Selector="ToggleButton.SidebarToggle:pointerover">
+    <Style Selector="Button.SidebarToggle:pointerover">
         <Setter Property="Background" Value="#F1F5F9"/>
     </Style>
 
-    <Style Selector="ToggleButton.SidebarToggle:checked">
+    <Style Selector="Button.SidebarToggle:pressed">
         <Setter Property="Background" Value="#EFF6FF"/>
-        <Setter Property="Foreground" Value="#2563EB"/>
     </Style>
 
     <Style Selector="Separator.ModerSeparator">

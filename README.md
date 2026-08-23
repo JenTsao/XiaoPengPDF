@@ -30,14 +30,16 @@ XiaoPengPDF/
 │   ├── XiaoPengPDF/                    # 主应用程序
 │   │   ├── Views/                      # 视图层
 │   │   ├── ViewModels/                # 视图模型层
-│   │   └── Styles/                    # 样式资源
+│   │   ├── Styles/                    # 样式资源
+│   │   └── Utils/                     # 工具类（像素转 Bitmap 等）
 │   ├── XiaoPengPDF.Core/              # 核心接口与模型
+│   │   ├── Enums/                     # 枚举类型
 │   │   ├── Interfaces/                # 服务接口
 │   │   └── Models/                    # 数据模型
 │   ├── XiaoPengPDF.Infrastructure/     # 基础设施层
 │   │   ├── Configuration/              # 配置
 │   │   └── Logging/                   # 日志服务
-│   ├── XiaoPengPDF.Pdfium/            # Pdfium 渲染实现
+│   ├── XiaoPengPDF.Pdfium/            # Pdfium 渲染实现（P/Invoke 封装）
 │   └── XiaoPengPDF.Services/          # 业务服务层
 └── XiaoPengPDF.sln                    # 解决方案文件
 ```
@@ -72,8 +74,17 @@ dotnet publish -c Release -r win-x64 --self-contained
 | 快捷键 | 功能 |
 |--------|------|
 | Ctrl+O | 打开文件 |
-| - | 缩小 |
-| + | 放大 |
+| Ctrl+F | 打开/关闭搜索 |
+| Enter（搜索框）| 执行搜索 |
+| Esc | 关闭搜索 / 退出全屏 |
+| PageUp / ← / ↑ | 上一页 |
+| PageDown / → / ↓ | 下一页 |
+| Home / End | 第一页 / 最后一页 |
+| + / - | 放大 / 缩小 |
+| Ctrl+滚轮 | 缩放 |
+| Ctrl+1 | 适应宽度 |
+| Ctrl+0 | 适应页面 |
+| F11 | 全屏切换 |
 
 ## 许可证
 

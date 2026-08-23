@@ -6,13 +6,21 @@ namespace XiaoPengPDF.Pdfium;
 
 public class PdfiumDocument : IPdfDocument, IDisposable
 {
+    private const string PdfiumDll = "pdfium";
     private readonly IntPtr _document;
     private bool _disposed;
 
     public string FilePath { get; }
     public int PageCount { get; }
 
-    internal IntPtr Handle => _document;
+    internal IntPtr Handle
+    {
+        get
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            return _document;
+        }
+    }
 
     static PdfiumDocument()
     {
@@ -21,56 +29,59 @@ public class PdfiumDocument : IPdfDocument, IDisposable
 
     public PdfiumDocument(string filePath)
     {
-        FilePath = filePath;
-        string pathToLoad = filePath;
+        if (string.IsNullOrWhiteSpace(filePath))
+            throw new ArgumentException("File path must not be empty", nameof(filePath));
 
-        if (!string.IsNullOrEmpty(Path.GetDirectoryName(filePath)))
+        FilePath = Path.GetFullPath(filePath);
+
+        lock (PdfiumNativeLoader.NativeLock)
         {
-            pathToLoad = Path.GetFullPath(filePath);
-        }
+            // FPDF_LoadDocument 的 password 参数是 FPDF_BYTESTRING (UTF-8)，不是宽字符串
+            _document = FPDF_LoadDocument(FilePath, null);
 
-        _document = FPDF_LoadDocument(pathToLoad, "");
-
-        if (_document == IntPtr.Zero)
-        {
-            int errorCode = FPDF_GetLastError();
-            string errorMsg = errorCode switch
+            if (_document == IntPtr.Zero)
             {
-                1 => "Unknown error",
-                2 => "File not found or cannot be opened",
-                3 => "Permission denied",
-                4 => "File format error",
-                5 => "Password required or invalid password",
-                _ => $"Error code: {errorCode}"
-            };
-            throw new InvalidOperationException($"Failed to load PDF document: {filePath}. {errorMsg}");
+                int errorCode = FPDF_GetLastError();
+                string errorMsg = errorCode switch
+                {
+                    1 => "Unknown error",
+                    2 => "File not found or cannot be opened",
+                    3 => "Permission denied",
+                    4 => "File format error",
+                    5 => "Password required or invalid password",
+                    _ => $"Error code: {errorCode}"
+                };
+                throw new InvalidOperationException($"Failed to load PDF document: {filePath}. {errorMsg}");
+            }
+
+            PageCount = Math.Max(FPDF_GetPageCount(_document), 0);
         }
-
-        PageCount = FPDF_GetPageCount(_document);
     }
-
-    [DllImport("pdfium", EntryPoint = "FPDF_GetLastError")]
-    private static extern int FPDF_GetLastError();
 
     public PdfPage GetPage(int pageNumber)
     {
         if (pageNumber < 0 || pageNumber >= PageCount)
             throw new ArgumentOutOfRangeException(nameof(pageNumber));
 
-        var page = new PdfPage
+        lock (PdfiumNativeLoader.NativeLock)
         {
-            PageNumber = pageNumber,
-            Width = FPDF_GetPageWidth(_document, pageNumber),
-            Height = FPDF_GetPageHeight(_document, pageNumber),
-            Rotation = FPDF_GetPageRotation(_document, pageNumber)
-        };
-
-        return page;
+            return new PdfPage
+            {
+                PageNumber = pageNumber,
+                Width = FPDF_GetPageWidth(Handle, pageNumber),
+                Height = FPDF_GetPageHeight(Handle, pageNumber),
+                Rotation = FPDF_GetPageRotation(Handle, pageNumber)
+            };
+        }
     }
 
+    /// <summary>
+    /// 本应用为只读阅读器，不实现写回。pdfium 保存需要 FPDF_SaveAsCopy + 自定义 FPDF_FILEWRITE，
+    /// 原代码调用的 FPDF_SaveDocument(document, path) 入口点并不存在。
+    /// </summary>
     public void Save()
     {
-        FPDF_SaveDocument(_document, FilePath);
+        throw new NotSupportedException("Saving documents is not supported by this reader.");
     }
 
     public void Close()
@@ -80,18 +91,36 @@ public class PdfiumDocument : IPdfDocument, IDisposable
 
     public void Dispose()
     {
-        if (!_disposed)
-        {
-            FPDF_CloseDocument(_document);
-            _disposed = true;
-        }
+        Dispose(true);
         GC.SuppressFinalize(this);
     }
 
-    private const string PdfiumDll = "pdfium";
+    ~PdfiumDocument()
+    {
+        Dispose(false);
+    }
 
-    [DllImport(PdfiumDll, EntryPoint = "FPDF_LoadDocument", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
-    private static extern IntPtr FPDF_LoadDocument([MarshalAs(UnmanagedType.LPWStr)] string filePath, [MarshalAs(UnmanagedType.LPWStr)] string password);
+    private void Dispose(bool disposing)
+    {
+        if (_disposed)
+            return;
+
+        lock (PdfiumNativeLoader.NativeLock)
+        {
+            if (_document != IntPtr.Zero)
+            {
+                FPDF_CloseDocument(_document);
+            }
+        }
+
+        _disposed = true;
+    }
+
+    [DllImport(PdfiumDll, EntryPoint = "FPDF_LoadDocument", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
+    private static extern IntPtr FPDF_LoadDocument([MarshalAs(UnmanagedType.LPUTF8Str)] string filePath, [MarshalAs(UnmanagedType.LPUTF8Str)] string? password);
+
+    [DllImport(PdfiumDll, EntryPoint = "FPDF_GetLastError", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int FPDF_GetLastError();
 
     [DllImport(PdfiumDll, EntryPoint = "FPDF_GetPageCount", CallingConvention = CallingConvention.Cdecl)]
     private static extern int FPDF_GetPageCount(IntPtr document);
@@ -104,9 +133,6 @@ public class PdfiumDocument : IPdfDocument, IDisposable
 
     [DllImport(PdfiumDll, EntryPoint = "FPDF_GetPageRotation", CallingConvention = CallingConvention.Cdecl)]
     private static extern int FPDF_GetPageRotation(IntPtr document, int pageIndex);
-
-    [DllImport(PdfiumDll, EntryPoint = "FPDF_SaveDocument", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
-    private static extern void FPDF_SaveDocument(IntPtr document, [MarshalAs(UnmanagedType.LPWStr)] string filePath);
 
     [DllImport(PdfiumDll, EntryPoint = "FPDF_CloseDocument", CallingConvention = CallingConvention.Cdecl)]
     private static extern void FPDF_CloseDocument(IntPtr document);

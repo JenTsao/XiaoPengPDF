@@ -9,6 +9,11 @@ public static class PdfiumNativeLoader
     private static readonly Lock _lock = new();
     private static IntPtr _pdfiumHandle = IntPtr.Zero;
 
+    /// <summary>
+    /// Pdfium 原生库不是线程安全的，所有跨 P/Invoke 调用必须串行化。
+    /// </summary>
+    internal static readonly object NativeLock = new();
+
     public static void Initialize()
     {
         if (_isInitialized) return;
@@ -62,7 +67,12 @@ public static class PdfiumNativeLoader
 
         if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
         {
-            string arch = RuntimeInformation.ProcessArchitecture == Architecture.X64 ? "x64" : "x86";
+            string arch = RuntimeInformation.ProcessArchitecture switch
+            {
+                Architecture.X64 => "x64",
+                Architecture.X86 => "x86",
+                _ => "x64"
+            };
             paths.Add(Path.Combine(basePath, arch, "pdfium.dll"));
             paths.Add(Path.Combine(basePath, "runtimes", arch, "native", "pdfium.dll"));
             paths.Add(Path.Combine(basePath, "runtimes", arch, "pdfium.dll"));

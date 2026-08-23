@@ -1,6 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Linq;
-using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using XiaoPengPDF.Core.Models;
@@ -10,9 +8,10 @@ namespace XiaoPengPDF.ViewModels;
 
 public partial class BookmarkItemViewModel : ViewModelBase
 {
-    private readonly BookmarkService _bookmarkService;
     private readonly PdfBookmark _bookmark;
+    private readonly BookmarkService _bookmarkService;
     private readonly System.Action<int> _onNavigate;
+    private readonly System.Action<BookmarkItemViewModel> _removeFromUi;
 
     [ObservableProperty]
     private string _title = "";
@@ -20,25 +19,37 @@ public partial class BookmarkItemViewModel : ViewModelBase
     [ObservableProperty]
     private string _pageInfo = "";
 
-    public BookmarkItemViewModel(PdfBookmark bookmark, BookmarkService bookmarkService, System.Action<int> onNavigate)
+    public BookmarkItemViewModel(
+        PdfBookmark bookmark,
+        BookmarkService bookmarkService,
+        System.Action<int> onNavigate,
+        System.Action<BookmarkItemViewModel> removeFromUi)
     {
         _bookmark = bookmark;
         _bookmarkService = bookmarkService;
         _onNavigate = onNavigate;
+        _removeFromUi = removeFromUi;
         Title = bookmark.Title;
         PageInfo = $"第 {bookmark.PageNumber} 页";
     }
 
+    public int PageNumber => _bookmark.PageNumber;
+
     [RelayCommand]
     private void Navigate()
     {
-        _onNavigate?.Invoke(_bookmark.PageNumber);
+        if (_onNavigate != null && _bookmark.PageNumber >= 1)
+        {
+            _onNavigate(_bookmark.PageNumber);
+        }
     }
 
     [RelayCommand]
     private async Task Remove()
     {
+        // 先持久化删除，再从 UI 集合移除（原实现只删文件，列表项残留）
         await _bookmarkService.RemoveBookmarkAsync(_bookmark.Id);
+        _removeFromUi?.Invoke(this);
     }
 }
 
@@ -46,6 +57,7 @@ public partial class BookmarkPanelViewModel : ViewModelBase
 {
     private readonly BookmarkService _bookmarkService;
     private readonly System.Func<string> _getCurrentFilePath;
+    private readonly System.Func<int> _getCurrentPage;
     private readonly System.Action<int> _onNavigateToPage;
     private string _currentFilePath = "";
 
@@ -55,80 +67,86 @@ public partial class BookmarkPanelViewModel : ViewModelBase
     [ObservableProperty]
     private bool _hasBookmarks = false;
 
-    public BookmarkPanelViewModel(BookmarkService bookmarkService, System.Func<string> getCurrentFilePath, System.Action<int> onNavigateToPage)
+    /// <param name="getCurrentPage">添加书签时取当前页码（原实现硬编码第 1 页）。</param>
+    public BookmarkPanelViewModel(
+        BookmarkService bookmarkService,
+        System.Func<string> getCurrentFilePath,
+        System.Func<int> getCurrentPage,
+        System.Action<int> onNavigateToPage)
     {
         _bookmarkService = bookmarkService;
         _getCurrentFilePath = getCurrentFilePath;
+        _getCurrentPage = getCurrentPage;
         _onNavigateToPage = onNavigateToPage;
     }
 
-    public async Task LoadBookmarksAsync(string filePath, int currentPage)
+    public Task LoadBookmarksAsync(string filePath)
     {
         _currentFilePath = filePath;
-        Bookmarks.Clear();
-
-        if (string.IsNullOrEmpty(filePath)) return;
-
-        try
-        {
-            var bookmarks = await _bookmarkService.GetBookmarksAsync(filePath);
-
-            foreach (var bookmark in bookmarks)
-            {
-                Bookmarks.Add(new BookmarkItemViewModel(bookmark, _bookmarkService, _onNavigateToPage));
-            }
-
-            HasBookmarks = Bookmarks.Count > 0;
-        }
-        catch (Exception)
-        {
-            HasBookmarks = false;
-        }
+        return RefreshCoreAsync();
     }
 
-    public void LoadBookmarks(string filePath, int currentPage)
+    private async Task RefreshCoreAsync()
     {
-        _currentFilePath = filePath;
+        var path = _currentFilePath;
+        var loaded = string.IsNullOrEmpty(path)
+            ? new List<PdfBookmark>()
+            : await _bookmarkService.GetBookmarksAsync(path);
+
+        if (!string.Equals(path, _currentFilePath, StringComparison.OrdinalIgnoreCase))
+            return; // 期间又切换了文档
+
         Bookmarks.Clear();
-
-        if (string.IsNullOrEmpty(filePath)) return;
-
-        Task.Run(async () =>
+        foreach (var b in loaded)
         {
-            var bookmarks = await _bookmarkService.GetBookmarksAsync(filePath);
-            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-            {
-                foreach (var bookmark in bookmarks)
-                {
-                    Bookmarks.Add(new BookmarkItemViewModel(bookmark, _bookmarkService, _onNavigateToPage));
-                }
-                HasBookmarks = Bookmarks.Count > 0;
-            });
-        });
+            Bookmarks.Add(CreateItem(b));
+        }
+        HasBookmarks = Bookmarks.Count > 0;
+    }
+
+    private BookmarkItemViewModel CreateItem(PdfBookmark bookmark)
+    {
+        return new BookmarkItemViewModel(bookmark, _bookmarkService, _onNavigateToPage, RemoveFromCollection);
+    }
+
+    private void RemoveFromCollection(BookmarkItemViewModel item)
+    {
+        Bookmarks.Remove(item);
+        HasBookmarks = Bookmarks.Count > 0;
     }
 
     [RelayCommand]
     private async Task AddBookmark()
     {
-        if (string.IsNullOrEmpty(_currentFilePath)) return;
+        var filePath = _getCurrentFilePath();
+        if (string.IsNullOrEmpty(filePath))
+        {
+            return;
+        }
+
+        int currentPage = Math.Max(_getCurrentPage(), 1);
 
         var bookmark = new PdfBookmark
         {
-            FilePath = _currentFilePath,
-            PageNumber = 1,
-            Title = $"书签 {Bookmarks.Count + 1}"
+            FilePath = filePath,
+            PageNumber = currentPage,
+            Title = $"书签 {Bookmarks.Count + 1}（第 {currentPage} 页）"
         };
 
         await _bookmarkService.AddBookmarkAsync(bookmark);
-        Bookmarks.Add(new BookmarkItemViewModel(bookmark, _bookmarkService, _onNavigateToPage));
+        Bookmarks.Add(CreateItem(bookmark));
         HasBookmarks = true;
+    }
+
+    public void Reset()
+    {
+        _currentFilePath = "";
+        Bookmarks.Clear();
+        HasBookmarks = false;
     }
 
     public void Refresh()
     {
-        if (!string.IsNullOrEmpty(_currentFilePath))
-        {
-            LoadBookmarks(_currentFilePath, 1);
-        }
+        _ = RefreshCoreAsync();
     }
 }

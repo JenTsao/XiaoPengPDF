@@ -4,6 +4,7 @@
              RequestedThemeVariant="Light">
     <Application.Styles>
         <FluentTheme />
+        <StyleInclude Source="avares://XiaoPengPDF/Styles/AppStyles.axaml" />
         <Style Selector="Window">
             <Setter Property="SystemDecorations" Value="Full"/>
         </Style>
