@@ -80,6 +80,17 @@ public partial class MainWindowViewModel : ViewModelBase
     [ObservableProperty]
     private PdfDocument? _currentDocument;
 
+    [ObservableProperty]
+    private PdfScrollMode _currentScrollMode = PdfScrollMode.SinglePage;
+
+    [ObservableProperty]
+    private string _scrollModeDisplayName = "单页视图";
+
+    public bool IsSinglePageActive => CurrentScrollMode == PdfScrollMode.SinglePage;
+    public bool IsContinuousActive => CurrentScrollMode == PdfScrollMode.Continuous;
+    public bool IsTwoPageActive => CurrentScrollMode == PdfScrollMode.TwoPage;
+    public bool IsTwoPageContinuousActive => CurrentScrollMode == PdfScrollMode.TwoPageContinuous;
+
     public MainWindowViewModel()
     {
         _settingsService = new SettingsService();
@@ -89,7 +100,33 @@ public partial class MainWindowViewModel : ViewModelBase
 
         IsDarkMode = App.IsDarkMode;
 
+        if (Enum.TryParse<PdfScrollMode>(_settingsService.Settings.DefaultScrollMode, out var savedMode))
+        {
+            _currentScrollMode = savedMode;
+            _scrollModeDisplayName = GetScrollModeDisplayName(savedMode);
+        }
+
         PdfViewerViewModel = new PdfViewerViewModel(_documentService);
+        PdfViewerViewModel.SetScrollMode(CurrentScrollMode);
+
+        PdfViewerViewModel.PropertyChanged += (s, e) =>
+        {
+            if (e.PropertyName == nameof(PdfViewerViewModel.CurrentPage))
+            {
+                if (CurrentPage != PdfViewerViewModel.CurrentPage)
+                {
+                    CurrentPage = PdfViewerViewModel.CurrentPage;
+                    SyncPageInput(CurrentPage);
+                }
+            }
+            else if (e.PropertyName == nameof(PdfViewerViewModel.Zoom) || e.PropertyName == nameof(PdfViewerViewModel.ScrollMode))
+            {
+                CurrentZoom = PdfViewerViewModel.Zoom;
+                ZoomPercent = $"{(int)Math.Round(CurrentZoom * 100)}%";
+                UpdateZoomInfo();
+            }
+        };
+
         ThumbnailListViewModel = new PdfThumbnailListViewModel(_documentService, GoToPage);
         OutlineViewModel = new PdfOutlineViewModel(_documentService, GoToPage);
         BookmarkPanelViewModel = new BookmarkPanelViewModel(
@@ -211,18 +248,22 @@ public partial class MainWindowViewModel : ViewModelBase
     [RelayCommand]
     private void NextPage()
     {
-        if (TotalPages > 0 && CurrentPage < TotalPages)
+        if (TotalPages <= 0) return;
+        int step = (CurrentScrollMode == PdfScrollMode.TwoPage || CurrentScrollMode == PdfScrollMode.TwoPageContinuous) ? 2 : 1;
+        if (CurrentPage < TotalPages)
         {
-            GoToPage(CurrentPage + 1);
+            GoToPage(Math.Min(TotalPages, CurrentPage + step));
         }
     }
 
     [RelayCommand]
     private void PreviousPage()
     {
+        if (TotalPages <= 0) return;
+        int step = (CurrentScrollMode == PdfScrollMode.TwoPage || CurrentScrollMode == PdfScrollMode.TwoPageContinuous) ? 2 : 1;
         if (CurrentPage > 1)
         {
-            GoToPage(CurrentPage - 1);
+            GoToPage(Math.Max(1, CurrentPage - step));
         }
     }
 
@@ -308,8 +349,8 @@ public partial class MainWindowViewModel : ViewModelBase
 
         CurrentZoom = percent / 100.0;
         ZoomPercent = $"{percent}%";
-        ZoomInfo = $"{percent}%";
         PdfViewerViewModel?.SetZoom(CurrentZoom);
+        UpdateZoomInfo();
     }
 
     public void ZoomByWheel(int steps) => ApplyZoomStep(steps);
@@ -319,8 +360,9 @@ public partial class MainWindowViewModel : ViewModelBase
     {
         PdfViewerViewModel?.SetFitMode(PdfFitMode.FitWidth);
         CurrentZoom = PdfViewerViewModel?.Zoom ?? CurrentZoom;
-        ZoomInfo = "适应宽度";
         ZoomPercent = $"{(int)Math.Round(CurrentZoom * 100)}%";
+        ZoomInfo = "适应宽度";
+        UpdateZoomInfo();
     }
 
     [RelayCommand]
@@ -328,9 +370,57 @@ public partial class MainWindowViewModel : ViewModelBase
     {
         PdfViewerViewModel?.SetFitMode(PdfFitMode.FitPage);
         CurrentZoom = PdfViewerViewModel?.Zoom ?? CurrentZoom;
-        ZoomInfo = "适应页面";
         ZoomPercent = $"{(int)Math.Round(CurrentZoom * 100)}%";
+        ZoomInfo = "适应页面";
+        UpdateZoomInfo();
     }
+
+    [RelayCommand]
+    private void SetSinglePageMode() => SetScrollMode(PdfScrollMode.SinglePage);
+
+    [RelayCommand]
+    private void SetContinuousMode() => SetScrollMode(PdfScrollMode.Continuous);
+
+    [RelayCommand]
+    private void SetTwoPageMode() => SetScrollMode(PdfScrollMode.TwoPage);
+
+    [RelayCommand]
+    private void SetTwoPageContinuousMode() => SetScrollMode(PdfScrollMode.TwoPageContinuous);
+
+    public void SetScrollMode(PdfScrollMode mode)
+    {
+        CurrentScrollMode = mode;
+        ScrollModeDisplayName = GetScrollModeDisplayName(mode);
+        PdfViewerViewModel?.SetScrollMode(mode);
+        CurrentZoom = PdfViewerViewModel?.Zoom ?? CurrentZoom;
+        ZoomPercent = $"{(int)Math.Round(CurrentZoom * 100)}%";
+        UpdateZoomInfo();
+
+        _settingsService.Settings.DefaultScrollMode = mode.ToString();
+        _settingsService.Save();
+    }
+
+    partial void OnCurrentScrollModeChanged(PdfScrollMode value)
+    {
+        OnPropertyChanged(nameof(IsSinglePageActive));
+        OnPropertyChanged(nameof(IsContinuousActive));
+        OnPropertyChanged(nameof(IsTwoPageActive));
+        OnPropertyChanged(nameof(IsTwoPageContinuousActive));
+    }
+
+    private void UpdateZoomInfo()
+    {
+        int percent = (int)Math.Round(CurrentZoom * 100);
+        ZoomInfo = $"{ScrollModeDisplayName} · {percent}%";
+    }
+
+    private static string GetScrollModeDisplayName(PdfScrollMode mode) => mode switch
+    {
+        PdfScrollMode.Continuous => "连续滚动",
+        PdfScrollMode.TwoPage => "双页并排",
+        PdfScrollMode.TwoPageContinuous => "双页连续",
+        _ => "单页视图"
+    };
 
     [RelayCommand]
     private void FullScreen()

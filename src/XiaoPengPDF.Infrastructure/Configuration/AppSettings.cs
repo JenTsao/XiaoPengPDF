@@ -8,6 +8,7 @@ public class AppSettings
     public string Language { get; set; } = "en-US";
     public double DefaultZoom { get; set; } = 1.0;
     public string DefaultFitMode { get; set; } = "FitWidth";
+    public string DefaultScrollMode { get; set; } = "SinglePage";
     public bool ShowScrollBar { get; set; } = true;
     public bool RememberLastPosition { get; set; } = true;
     public List<string> RecentFiles { get; set; } = new();

@@ -26,9 +26,26 @@ public partial class MainWindow : Window
             return;
 
         var ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
+        var alt = e.KeyModifiers.HasFlag(KeyModifiers.Alt);
 
         switch (e.Key)
         {
+            case (Key.D1 or Key.NumPad1) when ctrl && alt:
+                vm.SetSinglePageModeCommand.Execute(null);
+                e.Handled = true;
+                break;
+            case (Key.D2 or Key.NumPad2) when ctrl && alt:
+                vm.SetContinuousModeCommand.Execute(null);
+                e.Handled = true;
+                break;
+            case (Key.D3 or Key.NumPad3) when ctrl && alt:
+                vm.SetTwoPageModeCommand.Execute(null);
+                e.Handled = true;
+                break;
+            case (Key.D4 or Key.NumPad4) when ctrl && alt:
+                vm.SetTwoPageContinuousModeCommand.Execute(null);
+                e.Handled = true;
+                break;
             case Key.O when ctrl:
                 vm.OpenCommand.Execute(null);
                 e.Handled = true;

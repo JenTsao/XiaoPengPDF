@@ -10,8 +10,10 @@ public class PdfDocumentService
     private IPdfTextExtractor? _textExtractor;
     private IPdfOutlineProvider? _outlineProvider;
     private IPdfSearchService? _searchService;
+    private readonly PdfPageCache _pageCache = new(maxCapacity: 40);
 
     public IPdfDocument? CurrentDocument { get; private set; }
+    public PdfPageCache PageCache => _pageCache;
 
     public void LoadDocument(string filePath)
     {
@@ -24,6 +26,7 @@ public class PdfDocumentService
         _textExtractor = new PdfiumTextExtractor();
         _outlineProvider = new PdfiumOutlineProvider();
         _searchService = new PdfiumSearchService();
+        _pageCache.Clear();
     }
 
     public IPdfRenderer Renderer => _renderer ?? throw new InvalidOperationException("No document loaded");
@@ -33,6 +36,7 @@ public class PdfDocumentService
 
     public void CloseDocument()
     {
+        _pageCache.Clear();
         CurrentDocument?.Dispose();
         CurrentDocument = null;
         _renderer?.Dispose();
