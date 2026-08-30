@@ -29,10 +29,10 @@ jobs:
             archive: tar
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
@@ -56,7 +56,7 @@ jobs:
           tar -czf "../XiaoPengPDF-${{ github.ref_name }}-${{ matrix.rid }}.tar.gz" .
 
       - name: Upload build artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: dist-${{ matrix.rid }}
           path: publish/XiaoPengPDF-${{ github.ref_name }}-${{ matrix.rid }}.*
@@ -69,7 +69,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Download all archives
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: dist-*
           merge-multiple: true
